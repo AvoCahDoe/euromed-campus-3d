@@ -7,8 +7,8 @@
 <meta name="description" content="Plan 3D interactif du campus de l’Université Euromed de Fès : recherche, itinéraires, visite à pied et GPS.">
 <title>Campus 3D – Université Euromed de Fès</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path fill='%230d7a6f' d='M16 2 29 16 16 30 3 16z'/><path fill='white' d='M16 10l6 6-6 6-6-6z'/></svg>">
-  <script type="module" crossorigin src="./assets/index-DbS40ktC.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BDHuWzA_.css">
+  <script type="module" crossorigin src="./assets/index-CRzHuHEK.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BsSnv5ty.css">
 </head>
 <body>
 <canvas id="c" tabindex="0" aria-label="Campus 3D"></canvas>
@@ -29,11 +29,13 @@
   <button id="t-gps"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
   <button id="t-walk"><svg viewBox="0 0 24 24"><circle cx="13" cy="4" r="1.8"/><path d="m9 21 3-7-2-3 1-4 3 1 2 3 3 1M12 14l3 3 1 4M10 8l-3 2-1 3"/></svg></button>
   <button id="t-div"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5"/></svg></button>
+  <button id="t-ids" hidden>ID</button>
   <button id="t-set"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
 </nav>
 
 <section id="card" hidden></section>
 <section id="settings" hidden></section>
+<section id="ids" hidden></section>
 <div id="stick" hidden><i></i></div>
 <button id="jump" hidden></button>
 <div id="hud" hidden><label for="spd" id="spl"></label><input type="range" id="spd" step="1"><output id="spv" for="spd"></output></div>
