@@ -1,0 +1,7 @@
+node_modules
+dist
+# third-party material: reference only, never published
+data/reference
+Ofiicial-UEUMF-documentation
+3D-objects
+data/osm

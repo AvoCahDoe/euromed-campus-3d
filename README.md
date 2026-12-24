@@ -1,0 +1,60 @@
+# EUROMED Fès – Campus 3D
+
+A Three.js replica of the Université Euromed de Fès (UEMF) campus, at 1:1 scale (1 unit = 1 metre), that runs in the browser on computers and phones.
+
+## Vision
+
+- **Navigate**: orbit the campus like a map, or walk through it in first person
+- **Search**: find any place in French, English or Arabic, tolerant of accents and typos
+- **Directions**: walking routes with time and distance, with an option to avoid the grand stairs
+- **GPS**: show your real position on the model and route from it
+- **Quality control**: Low / Medium / High, or Auto, which steps down when frames are slow
+- **PC and phone**: keyboard and mouse, or touch and an on-screen joystick
+
+## Run it
+
+```bash
+cd app
+npm install
+npm run dev       # http://localhost:5173
+npm test          # accuracy, routing and search checks
+npm run build     # static site in app/dist
+```
+
+GPS only works over HTTPS or on `localhost` (browser rule).
+
+## How accurate is it?
+
+| Element | Source | Confidence |
+|---|---|---|
+| Positions, footprints, paths, car parks | Traced from aerial imagery (0.49 m/pixel), corrected for building lean | About ±2 m; not a land survey |
+| Football pitch | Traced at 67.7 × 103.9 m (standard: 68 × 105 m) | Scale check |
+| Levels of B1/B2 (0.00, +5.25, +9.55, parapet +15.00) | Transsolar DCE report, 26 May 2015, p. 20 | Design values |
+| Façades, patio colours, footbridges, stands | Official photos on ueuromed.org | Visual match |
+| Other heights, terrain slope, positions of doors | Estimated from photos, shadows and SRTM | **Approximate** |
+| Names B1–B4, Agora, Faculty Club | 2015 plan labels | Current use may differ |
+| Building interiors | No source available | **Not modelled** |
+
+Places whose name or use is not confirmed show a notice in the app (`v: false` in `data.js`).
+
+## Correcting or adding a place
+
+Everything about the campus lives in `app/src/data.js`: footprints, heights, paths and the `PLACES` list (names, keywords, entrance). Coordinates are pixels of a zoom-18 aerial mosaic; `geo.js` converts them to metres and to latitude/longitude. Run `npm test` afterwards: it checks that every place can still be reached on foot.
+
+| File | Role |
+|---|---|
+| `geo.js` | GPS ↔ pixels ↔ metres |
+| `data.js` | Campus data |
+| `ground.js`, `buildings.js`, `nature.js` | 3D geometry |
+| `nav.js`, `search.js` | Routing and search |
+| `main.js` | Camera, UI, GPS, quality |
+
+## To make it closer to 1:1
+
+1. Architects' plans (DWG or IFC) for exact heights, doors and interiors
+2. Current names and uses of the buildings marked "to be confirmed"
+3. A few GPS readings taken at building corners, to measure the real offset
+
+## Credits
+
+Roads © OpenStreetMap contributors (ODbL). Footprints traced from Esri World Imagery. The source report, photos and imagery are kept local and are not redistributed. Unofficial project.
