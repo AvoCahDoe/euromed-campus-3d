@@ -76,5 +76,4 @@ export class Nav {
     let length = 0; for (let i = 1; i < out.length; i++) length += Math.hypot(out[i][0] - out[i - 1][0], out[i][1] - out[i - 1][1]);
     return { points: out, length, minutes: Math.max(1, Math.round(length / 78)), stairs: cells.some((k) => this.stairSet.has(k)) };
   }
-  blocked([x, z], r = 0.45) { return this.solids.some((s) => inPoly([x, z], s.poly) || lineDist([x, z], [...s.poly, s.poly[0]]) < r); }
 }

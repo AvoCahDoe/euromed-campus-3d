@@ -62,6 +62,10 @@ export const PITCH = fitRect(P([[1168, 922], [1300, 882], [1358, 1084], [1228, 1
 export const EASTWING = roofRect([[1332, 854], [1372, 842], [1440, 1062], [1396, 1074]], 8);
 export const PREAU = roofRect([[1415, 995], [1540, 955], [1560, 1015], [1440, 1060]], 10);
 export const COMPLEX = roofRect([[1507, 795], [1740, 727], [1812, 950], [1562, 1022]], 12);
+export const AGORA = { za: COMPLEX.z0 + 29, zb: COMPLEX.z0 + 71, xm: COMPLEX.x0 + 87 };
+// Library: west end of the north bar, facing B2 (confirmed on site; its length is estimated).
+export const LIBRARY = { x0: COMPLEX.x0, x1: COMPLEX.x0 + 42, z0: COMPLEX.z0, z1: AGORA.za };
+export const SERVICES = { x0: LIBRARY.x1, x1: COMPLEX.x1, z0: COMPLEX.z0, z1: AGORA.za };
 export const TOWER = (() => {
   const t = roofRect([[1535, 927], [1562, 920], [1588, 1004], [1555, 1012]], 30);
   return { ...t, x1: t.x0 + 14, top: 30, foot: 15 }; // east side leans out 15 m (aerial+photo)
@@ -206,7 +210,9 @@ export const PLACES = [
     'Amphithéâtre circulaire dans le patio du bâtiment B1.', 'Round lecture hall inside the B1 patio.'),
   pl('agora', 'life', mid(COMPLEX), 13, [COMPLEX.x0 - 3, mid(COMPLEX)[1] - 5], 'Agora – Cœur de vie', 'Agora – Campus hub', 'agora coeur de vie centre conference congres auditorium jaune bleu rouge hall forum المركز',
     'Grand complexe central : agora, services, auditoriums (rouge, bleu, jaune).', 'Large central complex: agora, services, auditoriums (red, blue, yellow).'),
-  pl('services', 'life', [mid(COMPLEX)[0], COMPLEX.z0 + 14], 11, [mid(COMPLEX)[0], COMPLEX.z0 - 3], 'Commerces, cafétéria et services', 'Shops, cafeteria and services', 'restaurant cafeteria cafe manger food eat resto commerce shop مطعم مقهى',
+  pl('library', 'study', mid(LIBRARY), 11, N_(LIBRARY), 'Bibliothèque', 'Library', 'bibliotheque library livres books lecture reading etude study mediatheque مكتبة',
+    'Face au bâtiment B2, à gauche des commerces et de la cafétéria.', 'Opposite block B2, to the left of the shops and cafeteria.'),
+  pl('services', 'life', mid(SERVICES), 11, N_(SERVICES), 'Commerces, cafétéria et services', 'Shops, cafeteria and services', 'restaurant cafeteria cafe manger food eat resto commerce shop مطعم مقهى',
     'Façade sur la promenade, d’après le plan de 2015. Occupation actuelle à confirmer.', 'Faces the promenade, per the 2015 plan. Current use to be confirmed.', false),
   pl('tower', 'admin', mid(TOWER), 30, [TOWER.x0 - 3, mid(TOWER)[1] - 6], 'Tour', 'Tower', 'tour tower administration presidence direction scolarite إدارة',
     'Volume blanc à moucharabieh, repère du campus. Fonction exacte à confirmer.', 'White perforated landmark block. Exact use to be confirmed.', false),

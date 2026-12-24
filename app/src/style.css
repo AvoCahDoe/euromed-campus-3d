@@ -39,7 +39,7 @@ h2{font-size:18px;line-height:1.25;margin:0 36px 4px 0}
 .btn.pri{background:var(--accent);color:#fff}
 .btn:hover{filter:brightness(.95)}
 label{display:flex;align-items:center;gap:10px;margin:10px 0;min-height:32px}
-label input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+label input[type=checkbox]{flex:none;width:20px;height:20px;accent-color:var(--accent)}
 select{flex:1;min-width:0;height:44px;border:1px solid #b9c8c9;border-radius:9px;padding:0 8px;background:#fff}
 #card .sum{font-size:24px;font-weight:700;color:var(--ink);margin:6px 0 2px}
 .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:#eef3f3;border-radius:10px;padding:4px;margin:6px 0 10px}
@@ -51,8 +51,19 @@ select{flex:1;min-width:0;height:44px;border:1px solid #b9c8c9;border-radius:9px
 .lb.on{background:var(--accent);color:#fff}
 #stick{position:fixed;left:26px;bottom:max(56px,calc(env(safe-area-inset-bottom) + 44px));width:124px;height:124px;border-radius:50%;background:rgba(255,255,255,.34);border:2px solid rgba(255,255,255,.75);z-index:4;touch-action:none}
 #stick i{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:#fff;box-shadow:var(--sh)}
-#hint{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);width:max-content;max-width:min(460px,calc(100vw - 32px));background:rgba(20,49,58,.94);color:#fff;padding:10px 16px;border-radius:10px;z-index:8;text-align:center}
+#hint{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);width:max-content;max-width:min(460px,calc(100vw - 32px));background:rgba(20,49,58,.94);color:#fff;padding:10px 16px;border-radius:10px;z-index:8;text-align:center}
 #exit{position:fixed;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);height:46px;padding:0 18px;border-radius:11px;background:var(--accent);color:#fff;font-weight:600;box-shadow:var(--sh);z-index:4}
+#hud{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;height:44px;padding:0 14px;background:var(--bg);border-radius:11px;box-shadow:var(--sh);z-index:4;white-space:nowrap}
+#hud label{margin:0;min-height:0}#hud input{width:150px}
+input[type=range]{accent-color:var(--accent);min-width:0;height:32px}
+output{min-width:56px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+#settings label input[type=range]{flex:1}
+#jump{position:fixed;right:26px;bottom:max(70px,calc(env(safe-area-inset-bottom) + 58px));width:88px;height:88px;border-radius:50%;background:var(--accent);color:#fff;font-weight:600;box-shadow:var(--sh);z-index:4;touch-action:none;user-select:none;-webkit-user-select:none}
+#jump:active{filter:brightness(.8)}
+.divs{list-style:none;margin:8px 0;padding:0}
+.divs li{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}
+.divs label{flex:1;margin:6px 0;line-height:1.25}
+.divs .sw{width:16px;height:16px;border-radius:4px;border:1px solid #8a999d;flex:none}
 #credit{position:fixed;right:8px;bottom:max(6px,env(safe-area-inset-bottom));font-size:11px;color:#1d3a42;background:rgba(255,255,255,.75);padding:2px 7px;border-radius:5px;z-index:2}
 #credit a{color:inherit}
 #boot{position:fixed;inset:0;background:#14313a;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;z-index:20;transition:opacity .4s}
@@ -64,6 +75,8 @@ select{flex:1;min-width:0;height:44px;border:1px solid #b9c8c9;border-radius:9px
  #settings{bottom:0;right:0;width:100%;border-radius:16px 16px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
  body.walk #panel{display:none}
  body.walk #hint{bottom:210px}
+ #hud{bottom:auto;top:calc(max(12px,env(safe-area-inset-top)) + 58px);left:12px;transform:none;max-width:calc(100vw - 84px)}
+ #hud input{width:110px}
 }
 @media (max-height:480px){#tools{flex-direction:row;top:auto;bottom:30px}#tools button{border-bottom:0;border-right:1px solid var(--line)}#card,#settings{max-height:calc(100vh - 80px)}}
 @media (prefers-reduced-motion:reduce){#boot,#boot i{transition:none;animation:none}}

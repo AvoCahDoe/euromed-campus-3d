@@ -2,15 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as D from '../src/data.js';
-import { ll2m, m2ll, px2m, m2px, bearing, inPoly, rectPoly } from '../src/geo.js';
+import { ll2m, m2ll, px2m, m2px, bearing, inPoly } from '../src/geo.js';
 import { Nav } from '../src/nav.js';
+import { solids as solidsOf, onFoot } from '../src/solids.js';
+import { Player, SPEED, GRAVITY } from '../src/player.js';
+import { DIVISIONS, divisionOf } from '../src/divisions.js';
 import { search } from '../src/search.js';
 
 const near = (a, b, tol, m) => assert.ok(Math.abs(a - b) <= tol, `${m}: ${a} vs ${b} (±${tol})`);
 const door = (p) => p.door ?? p.at;
 const osm = JSON.parse(fs.readFileSync(new URL('../src/osm.json', import.meta.url)));
-const B = D.BLOCKS, outline = (b) => b.notch ? [[b.x0, b.z0], [b.x1, b.z0], [b.x1, b.z1], [b.x0 + 25.7, b.z1], [b.x0 + 25.7, b.z1 - 18], [b.x1 - 18, b.z1 - 18], [b.x1 - 18, b.z0 + 18], [b.x0 + 18, b.z0 + 18], [b.x0 + 18, b.z0 + 42.6], [b.x0, b.z0 + 42.6]] : rectPoly(b);
-const solids = [...Object.values(B).map((b) => ({ poly: outline(b) })), ...['HALL', 'COMPLEX', 'EASTWING', 'CLUB', 'INCUB'].map((k) => ({ poly: rectPoly(D[k]) })), ...D.EXTRUDED.filter((e) => !e.id?.startsWith('gate')).map((e) => ({ poly: e.poly }))];
+const B = D.BLOCKS, all = solidsOf(), solids = all.filter(onFoot);
 const nav = new Nav(solids, D.PAVED, [...D.ROADS, ...osm.map((o) => ({ w: o.w, line: o.p.map(px2m) }))]);
 
 test('GPS conversion round-trips to < 1 cm', () => {
@@ -60,4 +62,43 @@ test('search handles accents, typos, languages', () => {
   const top = (q) => search(q)[0]?.id;
   assert.equal(top('b2'), 'b2'); assert.equal(top('piscine'), 'sport'); assert.equal(top('pool'), 'sport'); assert.equal(top('theatre'), 'theatre'); assert.equal(top('théâtre'), 'theatre');
   assert.equal(top('pisine'), 'sport'); assert.equal(top('مسبح'), 'sport'); assert.equal(search('residence').length, 7); assert.equal(search('zzzz').length, 0); assert.equal(search('', 'gate').length, 2);
+});
+
+test('library sits in the north bar, opposite B2, left of the shops', () => {
+  const l = D.PLACES.find((p) => p.id === 'library'), s = D.PLACES.find((p) => p.id === 'services');
+  assert.ok(l.at[0] > B.b2.x0 && l.at[0] < B.b2.x1 && l.at[1] > B.b2.z1 && l.at[0] < s.at[0]);
+  for (const q of ['bibliotheque', 'Bibliothèque', 'library', 'biblio', 'مكتبة']) assert.equal(search(q)[0]?.id, 'library', q);
+  assert.ok(nav.route(door(D.PLACES.find((p) => p.id === 'b2')), door(l)).length < 80);
+});
+test('every volume and place belongs to a known division', () => {
+  const ids = new Set(DIVISIONS.map((d) => d.id));
+  for (const s of all) assert.ok(ids.has(s.div)); for (const p of D.PLACES) assert.ok(ids.has(divisionOf(p)));
+});
+const player = (x, z) => { const p = new Player(all, D.groundAt); p.place(x, z); return p; };
+const run = (p, secs, input, dt = 1 / 60) => { let top = p.y; for (let t = 0; t < secs - 1e-9; t += dt) { p.step(dt, input); top = Math.max(top, p.y); } return top; };
+test('player speed follows the setting, Shift doubles it', () => {
+  for (const kmh of [SPEED.min, 12, SPEED.max]) for (const sprint of [false, true]) {
+    const p = player(-60, 20); p.speed = kmh; p.yaw = -Math.PI / 2; run(p, 1, { f: 1, run: sprint });
+    near(p.x + 60, (kmh / 3.6) * (sprint ? 2 : 1), 0.4, `${kmh} km/h sprint=${sprint}`);
+  }
+});
+test('jump reaches the set height, lands, at any frame rate', () => {
+  for (const fps of [12, 30, 60, 144]) for (const h of [0.5, 1.2, 6]) {
+    const p = player(-60, 20); p.jump = h; p.step(1 / fps, { jump: true }); const top = run(p, 2 * Math.sqrt((2 * h) / GRAVITY) + 0.2, {}, 1 / fps);
+    near(top, h, 0.2 + h * 0.05, `jump ${h} m at ${fps} fps`); assert.ok(p.grounded); near(p.y, 0, 1e-6, 'landed');
+  }
+});
+test('walls stop the player even sprinting at full speed on a slow phone', () => {
+  const p = player(B.b1.x0 + 40, B.b1.z1 + 6); p.speed = SPEED.max; run(p, 3, { f: 1, run: true }, 0.1);
+  assert.ok(p.z > B.b1.z1, `went through: ${p.z}`);
+});
+test('theatre steps need a jump, and one can hop off again', () => {
+  const t = D.THEATRE, p = player(...t.c), a = (t.a0 + t.a1) / 2; p.yaw = Math.atan2(-Math.cos(a), -Math.sin(a));
+  run(p, 5, { f: 1 }); assert.ok(Math.hypot(p.x - t.c[0], p.z - t.c[1]) < t.r0, 'walking alone must stop at the first step');
+  run(p, 9, { f: 1, jump: true }); const far = Math.hypot(p.x - t.c[0], p.z - t.c[1]); assert.ok(far > t.r1 + 2, `stopped at ${far}`);
+  run(p, 2, {}); near(p.y, D.groundAt(p.x, p.z), 0.01, 'back on the ground');
+});
+test('grand stairs are walkable and the canopy can be walked under', () => {
+  const p = player(D.CARDO.x0 + 3, D.STAIR.z1 + 4); run(p, 7, { f: 1 }); near(p.y, 5.25, 0.01, 'top of stairs');
+  const q = player((D.PREAU.x0 + D.PREAU.x1) / 2, D.PREAU.z1 + 6); run(q, 14, { f: 1 }); assert.ok(q.z < D.PREAU.z0, 'blocked under canopy');
 });

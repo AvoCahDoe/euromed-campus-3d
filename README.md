@@ -11,6 +11,21 @@ A Three.js replica of the Université Euromed de Fès (UEMF) campus, at 1:1 scal
 - **Quality control**: Low / Medium / High, or Auto, which steps down when frames are slow
 - **PC and phone**: keyboard and mouse, or touch and an on-screen joystick
 
+## Current stage
+
+The model shows **plain volumes only**. Details are switched off and will come back one division at a time: see [DIVISIONS.md](DIVISIONS.md). To preview the detailed version, add `?detail=all` to the URL.
+
+## Walk mode controls
+
+| Action | PC | Phone |
+|---|---|---|
+| Walk | WASD / ZQSD, or up and down arrows | Joystick |
+| Look | Drag, or left and right arrows | Drag |
+| Jump | Space | Jump button |
+| Speed (3–40 km/h) | Slider, mouse wheel, `+` / `-` | Slider |
+| Run (×2) | Shift | Raise the speed |
+| Jump height (0.5–6 m) | Display settings | Display settings |
+
 ## Run it
 
 ```bash
@@ -45,7 +60,11 @@ Everything about the campus lives in `app/src/data.js`: footprints, heights, pat
 |---|---|
 | `geo.js` | GPS ↔ pixels ↔ metres |
 | `data.js` | Campus data |
-| `ground.js`, `buildings.js`, `nature.js` | 3D geometry |
+| `divisions.js` | The 8 divisions and their detail switch |
+| `solids.js` | Simple volumes, shared by drawing, collision and routing |
+| `blockout.js` | Draws the simple volumes |
+| `ground.js`, `buildings.js`, `nature.js` | Terrain and detailed geometry |
+| `player.js` | Walking, speed, jumping, collision |
 | `nav.js`, `search.js` | Routing and search |
 | `main.js` | Camera, UI, GPS, quality |
 

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { Edge, rng } from './batch.js';
 import * as D from './data.js';
 import { PATHS, ROADS, OSM_ROADS } from './ground.js';
-import { solids, insideAny } from './buildings.js';
+import { solids } from './solids.js';
+import { detailed } from './divisions.js';
 import { px2m, inPoly, lineDist, polyDist } from './geo.js';
 
 // Merge simple parts into one vertex-coloured geometry.
@@ -41,7 +42,9 @@ function models() {
   };
 }
 
-export function buildNature(scene) {
+const insideAny = (p, list) => list.some((s) => inPoly(p, s.poly));
+export function buildNature(groups) {
+  if (!detailed('landscape') && !detailed('edges')) return () => {};
   const r = rng(77), S = solids(), G = models(), put = { palm: [], olive: [], shrub: [], hedge: [], cypress: [], car: [] };
   const ways = [...PATHS, ...ROADS, ...OSM_ROADS];
   const clear = (p, m = 1.2) => !insideAny(p, S) && ways.every((w) => lineDist(p, w.line) > w.w / 2 + m) && ![...D.PLAYGROUNDS, ...D.COURTS.map((c) => c.poly)].some((q) => inPoly(p, q));
@@ -82,11 +85,13 @@ export function buildNature(scene) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: false }), M = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
   const meshes = [];
   for (const [k, list] of Object.entries(put)) {
+    const div = k === 'car' ? 'edges' : 'landscape';
+    if (!detailed(div)) continue;
     // deterministic shuffle so reducing `count` thins trees evenly
     const sh = rng(5); for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(sh() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
     const m = new THREE.InstancedMesh(G[k], mat, list.length);
     list.forEach((o, i) => { M.compose(new THREE.Vector3(o.x, o.y, o.z), q.setFromAxisAngle(Y, o.a), new THREE.Vector3(o.s, o.s, o.s)); m.setMatrixAt(i, M); const v = 0.85 + ((i * 37) % 30) / 100; m.setColorAt(i, o.c ? col.set(o.c) : col.setRGB(v, v, v)); });
-    m.castShadow = true; m.userData.full = list.length; m.matrixAutoUpdate = false; m.computeBoundingSphere(); scene.add(m); meshes.push(m);
+    m.castShadow = true; m.userData.full = list.length; m.matrixAutoUpdate = false; m.computeBoundingSphere(); groups[div].add(m); meshes.push(m);
   }
   return (f) => meshes.forEach((m) => { m.count = Math.ceil(m.userData.full * f); });
 }

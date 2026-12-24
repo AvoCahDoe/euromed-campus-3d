@@ -4,7 +4,11 @@ import './style.css';
 import * as D from './data.js';
 import { ll2m, bearing, THETA } from './geo.js';
 import { buildGround, PATHS, ROADS, OSM_ROADS } from './ground.js';
-import { buildBuildings, solids } from './buildings.js';
+import { buildBuildings } from './buildings.js';
+import { solids, onFoot } from './solids.js';
+import { buildBlockout } from './blockout.js';
+import { DIVISIONS, detailed, divisionOf } from './divisions.js';
+import { Player, EYE, SPEED, JUMP } from './player.js';
 import { buildNature } from './nature.js';
 import { Nav } from './nav.js';
 import { search } from './search.js';
@@ -36,17 +40,18 @@ scene.add(sky);
 scene.add(new THREE.HemisphereLight('#dcebf7', '#b3aa94', 2.3));
 const sun = new THREE.DirectionalLight('#fff1dc', 3.1); sun.castShadow = true; scene.add(sun, sun.target);
 
-buildGround(scene); buildBuildings(scene, env);
-const thin = buildNature(scene);
 const SOLIDS = solids();
-let nav; const getNav = () => (nav ??= new Nav(SOLIDS, PATHS, [...ROADS, ...OSM_ROADS]));
+const groups = Object.fromEntries(DIVISIONS.map((d) => { const g = new THREE.Group(); scene.add(g); return [d.id, g]; }));
+buildGround(scene, groups.ground); buildBlockout(groups, SOLIDS); buildBuildings(groups, env);
+const thin = buildNature(groups);
+let nav; const getNav = () => (nav ??= new Nav(SOLIDS.filter(onFoot), PATHS, [...ROADS, ...OSM_ROADS]));
 
 // invisible volumes for tapping a building
 const picks = new THREE.Group();
 for (const s of SOLIDS) {
   if (!s.id) continue;
   const g = new THREE.ExtrudeGeometry(new THREE.Shape(s.poly.map((p) => new THREE.Vector2(p[0], -p[1]))), { depth: s.h + 2, bevelEnabled: false }).rotateX(-Math.PI / 2);
-  const m = new THREE.Mesh(g); m.userData.id = s.id; picks.add(m);
+  const m = new THREE.Mesh(g); m.userData = { id: s.id, div: s.div }; picks.add(m);
 }
 picks.updateMatrixWorld(true);
 
@@ -74,20 +79,23 @@ function flyPlace(p) {
 }
 
 // ---- walk mode ------------------------------------------------------------------------
-const EYE = 1.68, me = { x: 0, z: 0, yaw: 0, pitch: 0 }, keys = new Set(), joy = { x: 0, y: 0 };
+const me = new Player(SOLIDS, D.groundAt), keys = new Set(), joy = { x: 0, y: 0, jump: false };
+const num = (k, r) => { const v = parseFloat(store.get(k)); return v >= r.min && v <= r.max ? v : r.def; };
+me.speed = num('speed', SPEED); me.jump = num('jump', JUMP);
+function setSpeed(v) { me.speed = THREE.MathUtils.clamp(Math.round(v), SPEED.min, SPEED.max); store.set('speed', me.speed); $('#spd').value = me.speed; $('#spv').textContent = `${me.speed} km/h`; }
 function enterWalk(at) {
   const n = getNav(), k = n.snap(at ?? [controls.target.x, controls.target.z]), p = k < 0 ? byId.gate_s.door : n.pos(k);
-  me.x = p[0]; me.z = p[1];
+  me.place(p[0], p[1]);
   if (at?.look) me.yaw = Math.atan2(-(at.look[0] - me.x), -(at.look[1] - me.z)); else me.yaw = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
   me.pitch = 0.05; mode = 'walk'; tween = null; controls.enabled = false;
   camera.near = 0.15; camera.fov = innerWidth < innerHeight ? 72 : 62; camera.updateProjectionMatrix();
-  document.body.classList.add('walk'); $('#exit').hidden = false; $('#stick').hidden = !coarse; $('#t-walk').ariaPressed = 'true';
+  document.body.classList.add('walk'); $('#exit').hidden = false; $('#stick').hidden = $('#jump').hidden = !coarse; $('#hud').hidden = false; $('#t-walk').ariaPressed = 'true';
   closeCard(); hint(coarse ? t('walkM') : t('walkD'), 6000); $('#c').focus(); wake();
 }
 function leaveWalk() {
   if (mode !== 'walk') return;
   mode = 'map'; $('#hint').hidden = true; keys.clear(); joy.x = joy.y = 0; controls.enabled = true; camera.near = 1; camera.fov = 45; camera.updateProjectionMatrix();
-  document.body.classList.remove('walk'); $('#exit').hidden = true; $('#stick').hidden = true; $('#t-walk').ariaPressed = 'false';
+  document.body.classList.remove('walk'); $('#exit').hidden = true; $('#stick').hidden = $('#jump').hidden = $('#hud').hidden = true; joy.jump = false; $('#t-walk').ariaPressed = 'false';
   controls.target.set(me.x, D.groundAt(me.x, me.z), me.z);
   camera.position.set(me.x + Math.sin(me.yaw) * 110, controls.target.y + 90, me.z + Math.cos(me.yaw) * 110); controls.update(); wake();
 }
@@ -96,19 +104,20 @@ function stepWalk(dt) {
   const K = (...a) => a.some((k) => keys.has(k));
   if (K('KeyW', 'ArrowUp')) f += 1; if (K('KeyS', 'ArrowDown')) f -= 1; if (K('KeyD')) s += 1; if (K('KeyA')) s -= 1;
   if (K('ArrowLeft')) me.yaw += 1.7 * dt; if (K('ArrowRight')) me.yaw -= 1.7 * dt;
-  const l = Math.hypot(f, s);
-  if (l > 0.05) {
-    const v = (K('ShiftLeft', 'ShiftRight') ? 8 : 3.6) * Math.min(1, l) * dt / l, S = Math.sin(me.yaw), C = Math.cos(me.yaw);
-    const dx = (-S * f + C * s) * v, dz = (-C * f - S * s) * v, n = getNav();
-    const ok = (x, z) => !n.blocked([x, z]) && Math.abs(D.groundAt(x, z) - D.groundAt(me.x, me.z)) < 0.9;
-    if (ok(me.x + dx, me.z + dz)) { me.x += dx; me.z += dz; } else if (ok(me.x + dx, me.z)) me.x += dx; else if (ok(me.x, me.z + dz)) me.z += dz;
-    wake();
-  } else if (K('ArrowLeft', 'ArrowRight')) wake();
-  camera.position.set(me.x, D.groundAt(me.x, me.z) + EYE, me.z);
+  if (me.step(dt, { f, s, run: K('ShiftLeft', 'ShiftRight'), jump: keys.has('Space') || joy.jump || joy.tap }) || K('ArrowLeft', 'ArrowRight')) wake();
+  joy.tap = false; // a tap shorter than one frame still counts
+  camera.position.set(me.x, me.y + EYE, me.z);
   camera.rotation.set(me.pitch, me.yaw, 0, 'YXZ');
 }
-addEventListener('keydown', (e) => { if (e.code === 'Escape') { if (!$('#drop').hidden) closeDrop(); else if (mode === 'walk') leaveWalk(); else closeCard(); } if (mode === 'walk' && !/INPUT|SELECT/.test(e.target.tagName)) { keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); } });
+addEventListener('keydown', (e) => {
+  if (mode === 'walk' && !/INPUT|SELECT/.test(e.target.tagName)) { if (e.key === '+' || e.key === '=') setSpeed(me.speed + 2); if (e.key === '-') setSpeed(me.speed - 2); if (e.code === 'Space') { e.preventDefault(); joy.tap = true; } }
+  if (e.code === 'Escape') { if (!$('#drop').hidden) closeDrop(); else if (mode === 'walk') leaveWalk(); else closeCard(); } if (mode === 'walk' && !/INPUT|SELECT/.test(e.target.tagName)) { keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); } });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+
+addEventListener('wheel', (e) => { if (mode === 'walk' && e.target === renderer.domElement) setSpeed(me.speed - Math.sign(e.deltaY) * 2); }, { passive: true });
+$('#spd').min = SPEED.min; $('#spd').max = SPEED.max; setSpeed(me.speed);
+$('#spd').oninput = (e) => setSpeed(+e.target.value); $('#spd').onchange = () => $('#c').focus();
+{ const j = $('#jump'), off = () => { joy.jump = false; }; j.addEventListener('pointerdown', (e) => { e.preventDefault(); j.setPointerCapture(e.pointerId); joy.jump = joy.tap = true; }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) j.addEventListener(n, off); j.oncontextmenu = (e) => e.preventDefault(); }
 
 // pointer: look around in walk mode, tap to pick in map mode
 let down = null; const cv = renderer.domElement;
@@ -118,7 +127,7 @@ const ray = new THREE.Raycaster();
 cv.addEventListener('pointerup', (e) => {
   if (mode === 'map' && down && !down.multi && Math.hypot(e.clientX - down.X, e.clientY - down.Y) < 6) {
     ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera);
-    const hit = ray.intersectObjects(picks.children)[0]; hit && byId[hit.object.userData.id] ? select(byId[hit.object.userData.id], false) : closeCard();
+    const hit = ray.intersectObjects(picks.children.filter((o) => groups[o.userData.div].visible))[0]; hit && byId[hit.object.userData.id] ? select(byId[hit.object.userData.id], false) : closeCard();
   }
   down = null;
 });
@@ -134,7 +143,7 @@ const PRI = ['agora', 'b1', 'b2', 'b3', 'b4', 'sport', 'gate_s', 'stadium', 'the
 const labels = [...D.PLACES].sort((a, b) => (PRI.indexOf(a.id) + 1 || 99) - (PRI.indexOf(b.id) + 1 || 99)).map((p) => {
   const el = document.createElement('div'); el.className = 'lb'; el.innerHTML = `<span class="dot" style="background:${COLORS[p.cat]}"></span><span></span>`;
   el.onclick = () => select(p, mode === 'map'); $('#labels').append(el);
-  return { p, el, v: new THREE.Vector3(p.at[0], D.groundAt(...p.at) + p.h + 3, p.at[1]), w: 0 };
+  return { p, div: divisionOf(p), el, v: new THREE.Vector3(p.at[0], D.groundAt(...p.at) + p.h + 3, p.at[1]), w: 0 };
 });
 let showLabels = store.get('labels') !== '0', selected = null; const pv = new THREE.Vector3();
 function drawLabels() {
@@ -143,7 +152,7 @@ function drawLabels() {
   for (const l of list) {
     pv.copy(l.v); if (mode === 'walk') pv.y = Math.min(pv.y, D.groundAt(...l.p.at) + 5);
     const d = pv.distanceTo(camera.position); pv.project(camera);
-    let ok = (showLabels || l.p === selected) && pv.z < 1 && Math.abs(pv.x) < 1 && Math.abs(pv.y) < 1 && (d < far || l.p === selected) && !(mode === 'walk' && d < 6);
+    let ok = (showLabels || l.p === selected) && groups[l.div].visible && pv.z < 1 && Math.abs(pv.x) < 1 && Math.abs(pv.y) < 1 && (d < far || l.p === selected) && !(mode === 'walk' && d < 6);
     if (ok) {
       l.w ||= l.el.offsetWidth || 130;
       const x = ((pv.x + 1) / 2) * innerWidth, y = ((1 - pv.y) / 2) * innerHeight, b = [x - l.w / 2 - 5, y - 32, x + l.w / 2 + 5, y + 2];
@@ -192,7 +201,7 @@ function hint(s, ms) { const h = $('#hint'); h.textContent = s; h.hidden = false
 const door = (p) => p.door ?? p.at;
 function closeCard() { $('#card').hidden = true; selected = null; pin.visible = false; routeState = null; drawRoute(null); if (location.hash) history.replaceState(null, '', location.pathname + location.search); wake(); }
 function select(p, fly = true) {
-  selected = p; routeState = null; drawRoute(null); $('#settings').hidden = true; closeDrop();
+  selected = p; routeState = null; drawRoute(null); $('#settings').hidden = true; panel = null; if (!groups[divisionOf(p)].visible) showDivision(divisionOf(p), true); closeDrop();
   pin.position.set(p.at[0], D.groundAt(...p.at) + p.h + 5, p.at[1]); pin.visible = true;
   history.replaceState(null, '', `#${p.id}`);
   $('#card').innerHTML = `<button class="x" aria-label="${t('close')}">×</button><h2>${p[lang]}</h2><p>${p['d' + lang]}</p>${p.v ? '' : `<p class="warn">${t('warn')}</p>`}<div class="acts"><button class="btn pri" id="go">${t('go')}</button><button class="btn" id="wk">${t('here')}</button><button class="btn" id="sh">${t('share')}</button></div>`;
@@ -272,10 +281,11 @@ function adapt(dt) { // dt: real seconds between two consecutive drawn frames
   if (dpr > 1.01) { dpr = Math.max(1, dpr * 0.75); renderer.setPixelRatio(dpr); resize(); } else if (eff !== 'low') applyQuality(eff === 'high' ? 'med' : 'low'); else if (dpr > 0.7) { dpr = 0.7; renderer.setPixelRatio(dpr); resize(); }
 }
 function drawSettings() {
-  $('#settings').innerHTML = `<button class="x" aria-label="${t('close')}">×</button><h2>${t('set')}</h2><div id="ql">${t('q')}</div><div class="seg" role="radiogroup" aria-labelledby="ql">${['auto', 'low', 'med', 'high'].map((k) => `<button role="radio" data-q="${k}" aria-checked="${k === quality}">${t(k)}</button>`).join('')}</div><label><input type="checkbox" id="sl" ${showLabels ? 'checked' : ''}>${t('labels')}</label><label><input type="checkbox" id="ss" ${stats ? 'checked' : ''}>${t('stats')}</label><small id="sv"></small>`;
-  $('#settings .x').onclick = () => { $('#settings').hidden = true; };
+  $('#settings').innerHTML = `<button class="x" aria-label="${t('close')}">×</button><h2>${t('set')}</h2><div id="ql">${t('q')}</div><div class="seg" role="radiogroup" aria-labelledby="ql">${['auto', 'low', 'med', 'high'].map((k) => `<button role="radio" data-q="${k}" aria-checked="${k === quality}">${t(k)}</button>`).join('')}</div><label><input type="checkbox" id="sl" ${showLabels ? 'checked' : ''}>${t('labels')}</label><label><input type="checkbox" id="ss" ${stats ? 'checked' : ''}>${t('stats')}</label><label>${t('jumpH')}<input type="range" id="jh" min="${JUMP.min}" max="${JUMP.max}" step="0.1" value="${me.jump}"><output id="jv">${me.jump.toFixed(1)} m</output></label><small id="sv"></small>`;
+  $('#settings .x').onclick = () => { $('#settings').hidden = true; panel = null; };
   $('#settings .seg').onclick = (e) => { const k = e.target.dataset.q; if (!k) return; quality = k; store.set('quality', k); applyQuality(k === 'auto' ? guess() : k); drawSettings(); };
   $('#sl').onchange = (e) => { showLabels = e.target.checked; store.set('labels', showLabels ? '1' : '0'); wake(); };
+  $('#jh').oninput = (e) => { me.jump = +e.target.value; store.set('jump', me.jump); $('#jv').textContent = `${me.jump.toFixed(1)} m`; };
   $('#ss').onchange = (e) => { stats = e.target.checked; $('#sv').textContent = ''; wake(); };
 }
 
@@ -284,14 +294,30 @@ const zoom = (k) => { const v = camera.position.clone().sub(controls.target); v.
 $('#t-in').onclick = () => zoom(0.7); $('#t-out').onclick = () => zoom(1.4);
 $('#t-compass').onclick = () => { if (mode === 'walk') { me.yaw = THETA; wake(); return; } const v = camera.position.clone().sub(controls.target), h = Math.hypot(v.x, v.z), o = controls.target; flyTo(o.toArray(), [o.x + Math.sin(THETA) * h, camera.position.y, o.z + Math.cos(THETA) * h], 600); };
 $('#t-gps').onclick = locate; $('#t-walk').onclick = () => (mode === 'walk' ? leaveWalk() : enterWalk()); $('#exit').onclick = leaveWalk;
-$('#t-set').onclick = () => { const s = $('#settings'); s.hidden = !s.hidden; if (!s.hidden) drawSettings(); };
+// one panel, two contents: display settings or project divisions
+let panel = null;
+function togglePanel(k) { const s = $('#settings'); panel = s.hidden || panel !== k ? k : null; s.hidden = !panel; if (panel) redrawPanel(); }
+const redrawPanel = () => (panel === 'div' ? drawDivisions() : drawSettings());
+$('#t-set').onclick = () => togglePanel('set'); $('#t-div').onclick = () => togglePanel('div');
+function drawDivisions() {
+  $('#settings').innerHTML = `<button class="x" aria-label="${t('close')}">×</button><h2>${t('div')}</h2><small>${t('divHelp')}</small><ul class="divs">${DIVISIONS.map((d) => `<li><label><input type="checkbox" data-d="${d.id}" ${groups[d.id].visible ? 'checked' : ''}><span class="sw" style="background:${d.color}"></span><span>${d[lang]}<small>${t(detailed(d.id) ? 'stDetail' : 'stPlain')}</small></span></label><button class="btn" data-only="${d.id}">${t('only')}</button></li>`).join('')}</ul><button class="btn" data-only="">${t('showAll')}</button>`;
+  $('#settings .x').onclick = () => { $('#settings').hidden = true; panel = null; };
+}
+function showDivision(id, on) { groups[id].visible = on; on ? me.hidden.delete(id) : me.hidden.add(id); shadowKey = ''; wake(); }
+$('#settings').addEventListener('change', (e) => { const d = e.target.dataset.d; if (d) showDivision(d, e.target.checked); });
+$('#settings').addEventListener('click', (e) => { const b = e.target.closest('[data-only]'); if (!b) return; const id = b.dataset.only; DIVISIONS.forEach((d) => showDivision(d.id, !id || d.id === id || d.id === 'ground')); drawDivisions(); focusDivision(id); });
+function focusDivision(id) {
+  const pts = SOLIDS.filter((o) => o.div === id).flatMap((o) => o.poly); if (!pts.length) { const h = home(); flyTo(h.t, h.p); return; }
+  const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]), x = (Math.min(...xs) + Math.max(...xs)) / 2, z = (Math.min(...zs) + Math.max(...zs)) / 2, d = Math.max(140, Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs))) * (innerWidth < innerHeight ? 1.5 : 0.95);
+  flyTo([x, 0, z], [x - d * 0.35, d * 0.75, z + d * 0.75]);
+}
 function setLang(l) {
   lang = l; store.set('lang', l); document.documentElement.lang = l; $('#lang').textContent = l === 'fr' ? 'EN' : 'FR'; $('#lang').ariaLabel = l === 'fr' ? 'English' : 'Français';
-  q.placeholder = t('ph'); q.ariaLabel = t('ph'); $('#exit').textContent = t('exit');
-  for (const [id, k] of [['compass', 'north'], ['in', 'zin'], ['out', 'zout'], ['gps', 'gps'], ['walk', 'walk'], ['set', 'set']]) { const b = $(`#t-${id}`); b.title = t(k); b.ariaLabel = t(k); }
+  q.placeholder = t('ph'); q.ariaLabel = t('ph'); $('#exit').textContent = t('exit'); $('#jump').textContent = t('jump'); $('#spl').textContent = t('speed');
+  for (const [id, k] of [['compass', 'north'], ['in', 'zin'], ['out', 'zout'], ['gps', 'gps'], ['walk', 'walk'], ['set', 'set'], ['div', 'div']]) { const b = $(`#t-${id}`); b.title = t(k); b.ariaLabel = t(k); }
   $('#credit').innerHTML = `${t('data')} · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>`;
   labels.forEach((o) => { o.el.lastElementChild.textContent = o.p[l]; o.w = 0; });
-  if (!$('#settings').hidden) drawSettings(); if (!$('#drop').hidden) list(); if (selected) { const p = selected, r = routeState; select(p, false); if (r) openRoute(p); } wake();
+  if (!$('#settings').hidden) redrawPanel(); if (!$('#drop').hidden) list(); if (selected) { const p = selected, r = routeState; select(p, false); if (r) openRoute(p); } wake();
 }
 $('#lang').onclick = () => setLang(lang === 'fr' ? 'en' : 'fr');
 
