@@ -1,10 +1,13 @@
 import * as THREE from 'three';
-import { Batch, Edge, edgesOf, rng } from './batch.js';
+import { Batch, Edge, edgesOf, rng, tag } from './batch.js';
 import * as T from './textures.js';
 import * as D from './data.js';
 import { rectPoly } from './geo.js';
 import { blockOutline } from './solids.js';
 import { detailed } from './divisions.js';
+import { gone, num, posId } from './edits.js';
+
+const side = (e) => (Math.abs(e.o[0]) > Math.abs(e.o[1]) ? (e.o[0] > 0 ? 'east' : 'west') : e.o[1] > 0 ? 'south' : 'north');
 
 const WHITE = '#f1f0ec', SLATE = '#5a5f6d', DARK = '#262c36', ROOF = '#cbb9a3', GREY = '#878f95', STEEL = '#aab0b5';
 
@@ -14,7 +17,7 @@ export function buildBuildings(groups, env) {
   const mats = {};
   const begin = (div, part = div) => {
     if (!detailed(part)) return false;
-    [solid, glass, mouch, res, solar, lattice, veil] = Array.from({ length: 7 }, () => new Batch()); scene = groups[div];
+    [solid, glass, mouch, res, solar, lattice, veil] = Array.from({ length: 7 }, () => new Batch()); scene = groups[div]; tag(undefined);
     return true;
   };
   const r = rng(42);
@@ -30,7 +33,7 @@ export function buildBuildings(groups, env) {
   if (begin('teaching')) {
   for (const [id, b] of Object.entries(D.BLOCKS)) {
     const { outer, hole } = blockOutline(b);
-    solid.flat(outer, b.top, ROOF, hole ? [hole] : []);
+    tag(`${id}/roof`); solid.flat(outer, b.top, ROOF, hole ? [hole] : []);
     const isOut = (e) => Math.min(...[[0, b.x0], [0, b.x1], [1, b.z0], [1, b.z1]].map(([k, v]) => Math.max(Math.abs(e.a[k] - v), Math.abs(e.b[k] - v)))) < 0.01;
     const edges = edgesOf(outer);
     if (hole) edges.push(...edgesOf(hole).map((e) => new Edge(e.b, e.a)));
@@ -38,7 +41,8 @@ export function buildBuildings(groups, env) {
     const low = b.top < 20;
     const rows = low ? [[3.9, 9.55], [9.55, 15]] : b.floors.map((f, i) => [f, b.floors[i + 1] ?? b.top]);
     for (const e of edges) {
-      const out = isOut(e), cap = !out && e.len < 19 && b.notch;
+      const out = isOut(e), cap = !out && e.len < 19 && b.notch, wallId = `${id}/${out || cap ? 'facade' : 'patio'}-${side(e)}`;
+      tag(wallId);
       solid.wall(e, b.base, b.top, out ? SLATE : cap ? WHITE : b.patio);
       if (cap) continue;
       if (!out) { // coloured patio walls, tall narrow windows
@@ -54,6 +58,7 @@ export function buildBuildings(groups, env) {
       const ly = low ? [5.25, 13.6] : [9.55, 17.6];
       const hit = (s0, s1, y0, y1) => lg && s1 > lg[0] && s0 < lg[1] && y1 > ly[0] + 0.3 && y0 < ly[1] - 0.3;
       if (lg) {
+        tag(`${id}/loggia`);
         solid.slab(e, lg[0], lg[1], ly[0], ly[1], 0, 0.05, b.loggia);
         solid.slab(e, lg[0], lg[0] + 0.25, ly[0], ly[1], 0, 1.25, b.loggia);
         solid.slab(e, lg[1] - 0.25, lg[1], ly[0], ly[1], 0, 1.25, b.loggia);
@@ -62,6 +67,7 @@ export function buildBuildings(groups, env) {
         glass.slab(e, lg[0] + 1.5, lg[1] - 1.5, ly[0] + 0.3, ly[1] - 2.8, 0.05, 0.12, '#33465a');
         veil.slab(e, lg[0] + 0.3, lg[1] - 0.3, ly[0], ly[0] + 1.05, 1.2, 1.24, '#bcd3da');
         solid.slab(e, lg[0], lg[1], ly[0] + 5, ly[0] + 5.12, 0.4, 2.6, '#333b46');
+        tag(wallId);
       }
       if (low) for (let s = 2; s < e.len - 3; s += 4.2) glass.slab(e, s, s + 1.9, 0.1, 3.7, 0, 0.05, DARK);
       for (const [y0, y1] of rows) {
@@ -81,17 +87,17 @@ export function buildBuildings(groups, env) {
     }
     // photovoltaic pergolas above the inner part of the north and east wings
     const w = D.WING, y = b.top + 2.6;
-    solar.box(b.x0 + 13, y, b.z0 + 6, b.x1 - 4, y + 0.15, b.z0 + w + 3, '#ffffff');
+    tag(`${id}/solar-roof`); solar.box(b.x0 + 13, y, b.z0 + 6, b.x1 - 4, y + 0.15, b.z0 + w + 3, '#ffffff');
     solar.box(b.x1 - w - 3, y, b.z0 + w + 3, b.x1 - 6, y + 0.15, b.z1 - w - 6, '#ffffff');
     for (let x = b.x0 + 14; x < b.x1 - 4; x += 7) for (const z of [b.z0 + 7, b.z0 + 16]) solid.box(x, b.top, z, x + 0.2, y, z + 0.2, STEEL);
     for (let z = b.z0 + 24; z < b.z1 - 24; z += 7) for (const x of [b.x1 - 17, b.x1 - 7]) solid.box(x, b.top, z, x + 0.2, y, z + 0.2, STEEL);
-    roofKit({ x0: b.x0, x1: b.x0 + w, z0: b.z0, z1: b.z0 + (b.notch ? 40 : 70) }, b.top, 12);
+    tag(`${id}/roof-units`); roofKit({ x0: b.x0, x1: b.x0 + w, z0: b.z0, z1: b.z0 + (b.notch ? 40 : 70) }, b.top, 12);
     roofKit({ x0: b.x0 + 27, x1: b.x1, z0: b.z1 - w, z1: b.z1 }, b.top, 12);
   }
 
   // lecture theatre in the B1 patio: faceted blue-glass cap
   {
-    const { c, r: R, h } = D.DOME, n = 24;
+    tag('amphi'); const { c, r: R, h } = D.DOME, n = 24;
     const ring = (rad, y) => Array.from({ length: n }, (_, i) => { const a = (-i / n) * Math.PI * 2; return [c[0] + Math.cos(a) * rad, y, c[1] + Math.sin(a) * rad]; });
     const rings = [ring(R, 0), ring(R, h - 2.2), ring(R * 0.72, h - 0.7), ring(R * 0.4, h - 0.1), ring(0.01, h)];
     rings.slice(1).forEach((hi, k) => { const lo = rings[k]; for (let i = 0; i < n; i++) { const j = (i + 1) % n; (k ? glass : solid).quad(lo[i], lo[j], hi[j], hi[i], k ? ['#3f9bc0', '#55b4d2', '#7ccbe0'][k - 1] : WHITE); } });
@@ -102,7 +108,7 @@ export function buildBuildings(groups, env) {
   if (begin('teaching', 'stairs')) {
   // ---- footbridges over the cardo: two decks each (photos) -------------------
   for (const z of [D.STAIR.z0 - 5, D.BLOCKS.b3.z0 + 14]) {
-    const x0 = D.CARDO.x0, x1 = D.CARDO.x1;
+    const x0 = D.CARDO.x0, x1 = D.CARDO.x1, id = z > D.STAIR.z0 - 6 ? 'bridge-south' : 'bridge-north'; tag(id);
     for (const y of [9.55, 13.85]) {
       solid.box(x0, y - 0.5, z - 2, x1, y, z + 2, WHITE);
       for (const s of [-2, 1.95]) {
@@ -112,27 +118,29 @@ export function buildBuildings(groups, env) {
       const S = new Edge([x0, z + 2.1], [x1, z + 2.1]), N = new Edge([x1, z - 2.1], [x0, z - 2.1]);
       for (const e of [S, N]) mouch.slab(e, 0, e.len, y + 2.9, y + 4.2, -0.05, 0.05, '#ffffff');
       solid.box(x0, y + 4.1, z - 2, x1, y + 4.25, z + 2, WHITE);
-      if (z > D.STAIR.z0 - 6) { // lettering seen from the street
+      if (z > D.STAIR.z0 - 6 && !gone(`${id}/sign`)) { // lettering seen from the street
         const m = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.25), new THREE.MeshLambertMaterial({ map: T.signTex() }));
-        m.position.set(x0 + 4, y + 3.55, z + 2.2); scene.add(m);
+        m.position.set(x0 + 4, y + 3.55, z + 2.2); m.userData.id = `${id}/sign`; scene.add(m);
       }
     }
   }
   // ---- grand stairs with central cascade --------------------------------------
   {
     const { x0, x1 } = D.CARDO, { z0, z1 } = D.STAIR, n = 33, m0 = x0 + 6.6, m1 = x1 - 6.6;
+    tag('stairs/steps');
     for (let i = 0; i < n; i++) {
       const za = z1 - ((i + 1) * (z1 - z0)) / n, y = ((i + 1) * 5.25) / n;
       for (const [a, b] of [[x0, m0], [m1, x1]]) solid.box(a, 0, za, b, y, za + (z1 - z0) / n, i % 2 ? '#8b8f97' : '#969aa2');
     }
+    tag('stairs/cascade');
     for (let i = 0; i < 4; i++) {
       const a = z1 - i * 3.25;
       solid.box(m0, 0, a - 3.25, m1, 0.6 + i * 1.5, a, '#1d2026');
       glass.box(m0 + 0.4, 0.6 + i * 1.5, a - 3, m1 - 0.4, 0.68 + i * 1.5, a - 0.2, '#4d8fa8');
       if (i) veil.box(m0 + 0.6, i * 1.5 - 0.8, a + 0.02, m1 - 0.6, 0.6 + i * 1.5, a + 0.06, '#d7eef5');
     }
-    for (const x of [m0, m1]) for (let i = 0; i < 8; i++) veil.box(x - 0.03, (i * 5.25) / 8, z1 - ((i + 1) * 13) / 8, x + 0.03, ((i + 1) * 5.25) / 8 + 1.1, z1 - (i * 13) / 8, '#cfe3e6');
-    lattice.quad([x0, 5.25, z0], [x1, 5.25, z0], [x1, 5.25, D.BLOCKS.b3.z0], [x0, 5.25, D.BLOCKS.b3.z0], '#ffffff');
+    tag('stairs/railings'); for (const x of [m0, m1]) for (let i = 0; i < 8; i++) veil.box(x - 0.03, (i * 5.25) / 8, z1 - ((i + 1) * 13) / 8, x + 0.03, ((i + 1) * 5.25) / 8 + 1.1, z1 - (i * 13) / 8, '#cfe3e6');
+    tag('upper-street'); lattice.quad([x0, 5.25, z0], [x1, 5.25, z0], [x1, 5.25, D.BLOCKS.b3.z0], [x0, 5.25, D.BLOCKS.b3.z0], '#ffffff');
   }
 
   end(); }
@@ -158,7 +166,7 @@ export function buildBuildings(groups, env) {
   const H = D.HALL, zm = (H.z0 + H.z1) / 2;
   if (begin('sport')) {
   // sports hall
-  vol(H, 13, WHITE); const hf = face(H);
+  tag('sports-hall'); vol(H, 13, WHITE); const hf = face(H);
   curtain(hf.W, 0.3, 6); curtain(hf.N, 0.3, 9, 6, 46); curtain(hf.S, 0, 9, 6, 46);
   solid.slab(hf.W, 0, hf.W.len, 7, 7.4, 0, 1.4, WHITE);
   saw(H.x0 + 9, H.x1 - 5, H.z0 + 12, zm - 9, 13, 11); saw(H.x0 + 9, H.x1 - 5, zm + 12, H.z1 - 8, 13, 11);
@@ -168,19 +176,21 @@ export function buildBuildings(groups, env) {
 
   if (begin('sport', 'stadium')) {
   // stands: seats step down towards the pitch, centre bay is open
-  const seat = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.45, 0.42), new THREE.MeshLambertMaterial(), 6000);
+  const seat = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.45, 0.42), new THREE.MeshLambertMaterial(), 6000), seatIds = [];
   let ns = 0; const M = new THREE.Matrix4(), colr = ['#d3402f', '#2d5fae', '#2f9e4c'].map((c) => new THREE.Color(c));
   const Q = D.PITCH;
-  const stand = ({ back, front, top, s, rows, lip, end, step, rowTop, bays }) => {
+  const stand = ({ eid, back, front, top, s, rows, lip, end, step, rowTop, bays }) => {
     const X = (a, b) => [Math.min(a, b), Math.max(a, b)];
-    for (const [z0, z1] of bays) {
+    for (const [j, [z0, z1]] of bays.entries()) {
+      const id = `${eid}-${j ? 's' : 'n'}`; tag(id);
       for (let i = 0; i < rows; i++) {
         const [a, b] = X(lip + step * i, lip + step * (i + 1)), y = rowTop(i);
         solid.box(a, 0, z0, b, y, z1, '#c9c2b6');
         for (let z = z0 + 0.8; z < z1 - 0.6; z += 0.62) {
           if (Math.abs(z - (z0 + z1) / 2) < 0.9 || i === 9 || ns >= 6000) continue;
+          const tint = colr[r() < 0.42 ? 1 : r() < 0.6 ? 0 : 2]; if (gone(`${id}/seats`)) continue;
           M.setPosition((a + b) / 2, y + 0.22, z); seat.setMatrixAt(ns, M);
-          seat.setColorAt(ns++, colr[r() < 0.42 ? 1 : r() < 0.6 ? 0 : 2]);
+          seatIds.push(`${id}/seats`); seat.setColorAt(ns++, tint);
         }
       }
       const [w0, w1] = X(back, end);
@@ -194,64 +204,65 @@ export function buildBuildings(groups, env) {
       }
     }
     const [a, b] = X(back, lip);
-    solid.box(a, top - 0.8, Q.z0 - 6, b, top, Q.z1 + 11, WHITE);
-    solid.box(a, 0, zm - 10, b, 3.4, zm + 10, '#b9b2a6');
+    tag(`${eid}-top`); solid.box(a, top - 0.8, Q.z0 - 6, b, top, Q.z1 + 11, WHITE);
+    tag(`${eid}-centre`); solid.box(a, 0, zm - 10, b, 3.4, zm + 10, '#b9b2a6');
     const g = new Edge(s > 0 ? [lip, zm - 10] : [lip, zm + 10], s > 0 ? [lip, zm + 10] : [lip, zm - 10]);
     const gx = lip - s * 3; glass.box(gx - 0.05, 3.4, zm - 10, gx + 0.05, top - 0.8, zm + 10, '#2f3f4c'); void g;
   };
   D.STANDS.forEach(stand);
-  seat.count = ns; seat.receiveShadow = true; scene.add(seat);
-  solid.box(H.x1, 0, Q.z0 - 3, Q.x1 - 14, 2.6, Q.z0 - 2.4, WHITE); // opening = pitch entrance
-  solid.box(H.x1, 0, Q.z1 + 4, D.EASTWING.x0, 2.6, Q.z1 + 4.6, WHITE);
+  seat.count = ns; seat.userData.ids = seatIds; seat.receiveShadow = true; scene.add(seat);
+  tag('stadium-wall-n'); solid.box(H.x1, 0, Q.z0 - 3, Q.x1 - 14, 2.6, Q.z0 - 2.4, WHITE); // opening = pitch entrance
+  tag('stadium-wall-s'); solid.box(H.x1, 0, Q.z1 + 4, D.EASTWING.x0, 2.6, Q.z1 + 4.6, WHITE);
   // goals and floodlights
   const gx = (Q.x0 + Q.x1) / 2;
   for (const [z, d] of [[Q.z0 + 0.3, -2], [Q.z1 - 0.3, 2]]) {
+    tag(d < 0 ? 'goal-n' : 'goal-s');
     for (const x of [gx - 3.66, gx + 3.6]) solid.box(x, 0, z - 0.06, x + 0.12, 2.44, z + 0.06, '#ffffff');
     solid.box(gx - 3.66, 2.38, z - 0.06, gx + 3.72, 2.5, z + 0.06, '#ffffff');
     veil.box(gx - 3.66, 0, Math.min(z, z + d), gx + 3.7, 2.4, Math.max(z, z + d), '#f4f4f4');
   }
-  for (const x of [Q.x0 + 4, Q.x1 - 4]) for (const z of [Q.z0 - 5, Q.z1 + 7]) { solid.box(x, 0, z, x + 0.5, 26, z + 0.5, '#4a4f55'); solid.box(x - 1.8, 24, z - 0.2, x + 2.3, 27, z + 0.3, '#2c3036'); }
+  for (const x of [Q.x0 + 4, Q.x1 - 4]) for (const z of [Q.z0 - 5, Q.z1 + 7]) { tag(`floodlight-${z < zm ? 'n' : 's'}${x < gx ? 'w' : 'e'}`); solid.box(x, 0, z, x + 0.5, 26, z + 0.5, '#4a4f55'); solid.box(x - 1.8, 24, z - 0.2, x + 2.3, 27, z + 0.3, '#2c3036'); }
 
   end(); }
 
   if (begin('sport')) {
   // garden wing
-  const W = D.EASTWING; vol(W, 8, WHITE); curtain(face(W).E, 0.2, 6.5, 2, face(W).E.len - 2); curtain(face(W).N, 0.2, 6.5, 2, 20);
+  const W = D.EASTWING; tag('garden-wing'); vol(W, 8, WHITE); curtain(face(W).E, 0.2, 6.5, 2, face(W).E.len - 2); curtain(face(W).N, 0.2, 6.5, 2, 20);
   saw(W.x0 + 9, W.x1 - 3, W.z0 + 10, W.z0 + 36, 8, 7); saw(W.x0 + 9, W.x1 - 3, W.z1 - 34, W.z1 - 18, 8, 5);
   end(); }
 
   if (begin('agora', 'preau')) {
-  const C = D.PREAU;
+  const C = D.PREAU; tag('preau/roof');
   for (const z of [C.z0, C.z1 - 3]) solid.box(C.x0, 9.2, z, C.x1 + 4, 10, z + 3, WHITE);
   for (const x of [C.x0, C.x1 + 1]) solid.box(x, 9.2, C.z0, x + 3, 10, C.z1, WHITE);
   { const n = 12, d = (C.x1 - C.x0 - 2) / n; for (let i = 0; i < n; i++) { const a = C.x0 + 3 + i * d; veil.quad([a, 9.4, C.z1 - 3], [a + d / 2, 11, C.z1 - 3], [a + d / 2, 11, C.z0 + 3], [a, 9.4, C.z0 + 3], '#5f9484'); veil.quad([a + d / 2, 11, C.z1 - 3], [a + d, 9.4, C.z1 - 3], [a + d, 9.4, C.z0 + 3], [a + d / 2, 11, C.z0 + 3], '#4b7d6f'); solid.box(a - 0.08, 9.1, C.z0 + 3, a + 0.08, 9.4, C.z1 - 3, WHITE); } }
-  for (let x = C.x0 + 4; x < C.x1 + 2; x += 10) for (const z of [C.z0 + 1.2, C.z1 - 1.8]) solid.box(x, -1, z, x + 0.5, 9.2, z + 0.5, WHITE);
+  tag('preau/columns'); for (let x = C.x0 + 4; x < C.x1 + 2; x += 10) for (const z of [C.z0 + 1.2, C.z1 - 1.8]) solid.box(x, -1, z, x + 0.5, 9.2, z + 0.5, WHITE);
 
   end(); }
 
   if (begin('agora')) {
   // agora complex
   const G = D.COMPLEX, za = G.z0 + 29, zb = G.z0 + 71, xm = G.x0 + 87;
-  vol({ ...G, z1: za }, 11, WHITE); vol({ x0: G.x0, x1: xm, z0: za, z1: zb }, 13, WHITE); vol({ x0: xm, x1: G.x1, z0: za, z1: G.z1 }, 12, WHITE);
+  tag('library'); vol(D.LIBRARY, 11, WHITE); tag('services'); vol(D.SERVICES, 11, WHITE); tag('agora-west'); vol({ x0: G.x0, x1: xm, z0: za, z1: zb }, 13, WHITE); tag('agora-east'); vol({ x0: xm, x1: G.x1, z0: za, z1: G.z1 }, 12, WHITE);
   const A = { x0: D.TOWER.x1, x1: xm, z0: zb, z1: G.z1 };
-  solid.box(A.x0, -1, A.z0, A.x1, 13, A.z1, WHITE, GREY);
+  tag('agora-south'); solid.box(A.x0, -1, A.z0, A.x1, 13, A.z1, WHITE, GREY);
   solid.quad([A.x0, 13.1, A.z1 + 2], [A.x1, 13.1, A.z1 + 2], [A.x1, 16, A.z0], [A.x0, 16, A.z0], '#66727b');
   for (let x = A.x0 + 1; x < A.x1; x += 2.6) solid.box(x, 13, A.z0, x + 0.12, 13.35, A.z1, '#7d8992');
   solid.quad([A.x1, 13, A.z0], [A.x0, 13, A.z0], [A.x0, 16, A.z0], [A.x1, 16, A.z0], WHITE);
   solid.tri([A.x1, 13, A.z1 + 2], [A.x1, 13, A.z0], [A.x1, 16, A.z0], WHITE); solid.tri([A.x0, 13, A.z0], [A.x0, 13, A.z1 + 2], [A.x0, 16, A.z0], WHITE);
   const Gf = face(G);
-  curtain(Gf.N, 0.3, 4.6, 6, 118); mouch.slab(Gf.N, 0, Gf.N.len, 5.2, 11, 0, 0.35, '#ffffff');
-  curtain(Gf.W, 0.3, 4.6, 2, 70); mouch.slab(Gf.W, 0, 29, 5.2, 11, 0, 0.35, '#ffffff'); curtain(Gf.W, 5.2, 11.5, 30, 70);
-  curtain(face(A).S, 0.3, 11.5); curtain(Gf.E, 0.5, 8.5, 6, 80);
-  mouch.slab(new Edge([xm, G.z1], [G.x1, G.z1]), 0, G.x1 - xm, 0.2, 12, 0, 0.3, '#ffffff');
-  saw(G.x0 + 16, G.x0 + 50, G.z0 + 9, G.z0 + 20, 11, 4); saw(G.x0 + 18, G.x0 + 62, za + 8, zb - 9, 13, 8); saw(xm + 7, G.x1 - 12, zb + 10, G.z1 - 22, 12, 7);
+  tag('agora/facade-north'); curtain(Gf.N, 0.3, 4.6, 6, 118); mouch.slab(Gf.N, 0, Gf.N.len, 5.2, 11, 0, 0.35, '#ffffff');
+  tag('agora/facade-west'); curtain(Gf.W, 0.3, 4.6, 2, 70); mouch.slab(Gf.W, 0, 29, 5.2, 11, 0, 0.35, '#ffffff'); curtain(Gf.W, 5.2, 11.5, 30, 70);
+  tag('agora-south'); curtain(face(A).S, 0.3, 11.5); tag('agora/facade-east'); curtain(Gf.E, 0.5, 8.5, 6, 80);
+  tag('agora/facade-south'); mouch.slab(new Edge([xm, G.z1], [G.x1, G.z1]), 0, G.x1 - xm, 0.2, 12, 0, 0.3, '#ffffff');
+  tag('agora/roof'); saw(G.x0 + 16, G.x0 + 50, G.z0 + 9, G.z0 + 20, 11, 4); saw(G.x0 + 18, G.x0 + 62, za + 8, zb - 9, 13, 8); saw(xm + 7, G.x1 - 12, zb + 10, G.z1 - 22, 12, 7);
   lattice.box(xm - 13, 13.05, za + 1, xm - 4, 13.1, zb - 1, '#dddddd');
   solid.box(G.x1 - 36, 11, G.z0 + 9, G.x1 - 8, 12.6, G.z0 + 21, '#e9e6df'); solid.box(G.x0 + 58, 11.02, G.z0 + 9, G.x0 + 82, 11.06, G.z0 + 22, '#22282f');
   roofKit({ x0: G.x0 + 4, x1: G.x0 + 74, z0: za + 1, z1: za + 8 }, 13, 9); roofKit({ x0: xm + 2, x1: G.x1 - 3, z0: za + 3, z1: zb + 8 }, 12, 16);
 
   // landmark tower: perforated west wall, glazed north/south, leaning east side
   {
-    const t = D.TOWER, a = t.x0, b = t.x1, f = b + t.foot, y = t.top, z0 = t.z0, z1 = t.z1 - 2;
+    tag('tower'); const t = D.TOWER, a = t.x0, b = t.x1, f = b + t.foot, y = t.top, z0 = t.z0, z1 = t.z1 - 2;
     const We = new Edge([a, z0], [a, z1]);
     solid.wall(We, 0, y, WHITE); mouch.slab(We, 1, We.len - 1, 5, y - 1, 0, 0.3, '#ffffff'); curtain(We, 0.2, 4.5);
     glass.quad([a, 0, z1], [f, 0, z1], [b, y, z1], [a, y, z1], '#3a4c5a'); glass.quad([f, 0, z0], [a, 0, z0], [a, y, z0], [b, y, z0], '#3a4c5a');
@@ -266,10 +277,10 @@ export function buildBuildings(groups, env) {
 
   if (begin('edges')) {
   // pavilions
-  const K = D.CLUB, yk = D.terrain(K.z0); vol(K, 7, SLATE, GREY); Object.values(face(K)).forEach((e) => { for (let s = 0.5; s < e.len; s += 1.5) solid.slab(e, s, s + 0.2, 0.2, 7, 0.5, 0.8, WHITE); glass.slab(e, 1, e.len - 1, 0.4, 5.6, 0, 0.06, DARK); });
-  solar.box(K.x0 + 3, 8, K.z0 + 3, K.x1 - 3, 8.15, K.z1 - 3, '#ffffff'); void yk;
-  const I = D.INCUB, yi = D.terrain((I.z0 + I.z1) / 2); vol(I, yi + 4.6, '#d9c7ae', '#bfa88d'); Object.values(face(I)).forEach((e) => glass.slab(e, 2, e.len - 2, yi + 0.4, yi + 3.4, 0, 0.06, DARK));
-  for (const f of [0, 1]) for (let x = I.x0 + 1; x < I.x1; x += 2) solid.box(x, yi + 4.7, f ? I.z1 - 5 : I.z0 + 1, x + 1.6, yi + 5.1, f ? I.z1 - 1 : I.z0 + 5, WHITE);
+  const K = D.CLUB, yk = D.terrain(K.z0); tag('club'); vol(K, 7, SLATE, GREY); Object.values(face(K)).forEach((e) => { for (let s = 0.5; s < e.len; s += 1.5) solid.slab(e, s, s + 0.2, 0.2, 7, 0.5, 0.8, WHITE); glass.slab(e, 1, e.len - 1, 0.4, 5.6, 0, 0.06, DARK); });
+  tag('club/solar-roof'); solar.box(K.x0 + 3, 8, K.z0 + 3, K.x1 - 3, 8.15, K.z1 - 3, '#ffffff'); void yk;
+  const I = D.INCUB, yi = D.terrain((I.z0 + I.z1) / 2); tag('incub'); vol(I, yi + 4.6, '#d9c7ae', '#bfa88d'); Object.values(face(I)).forEach((e) => glass.slab(e, 2, e.len - 2, yi + 0.4, yi + 3.4, 0, 0.06, DARK));
+  tag('incub/roof-units'); for (const f of [0, 1]) for (let x = I.x0 + 1; x < I.x1; x += 2) solid.box(x, yi + 4.7, f ? I.z1 - 5 : I.z0 + 1, x + 1.6, yi + 5.1, f ? I.z1 - 1 : I.z0 + 5, WHITE);
 
   end(); }
 
@@ -277,6 +288,7 @@ export function buildBuildings(groups, env) {
   for (const [div, part] of [['residences', 'residences'], ['edges', 'edges'], ['edges', 'west']]) if (begin(div, part)) {
   for (const e of D.EXTRUDED) {
     if ((e.kind === 'res' ? 'residences' : e.id === 'west' ? 'west' : 'edges') !== part) continue;
+    tag(e.eid ?? e.id);
     if (e.id?.startsWith('gate')) { // canopy on posts: people and cars pass under
       const y = Math.min(...e.poly.map((p) => D.terrain(p[1]))), t = y + e.h, ed = edgesOf(e.poly);
       solid.flat(e.poly, t, GREY); solid.flat(e.poly, t - 1.6, '#dcd8cf');
@@ -301,7 +313,7 @@ export function buildBuildings(groups, env) {
   end(); }
   if (begin('context')) {
   for (const e of D.CONTEXT) {
-    const y = D.terrain(e.poly[0][1]), i = r(); solid.flat(e.poly, y + e.h, '#ded8cc');
+    const y = D.terrain(e.poly[0][1]), i = r(); tag(e.eid); solid.flat(e.poly, y + e.h, '#ded8cc');
     edgesOf(e.poly).forEach((k) => res.quad([k.a[0], y - 3, k.a[1]], [k.b[0], y - 3, k.b[1]], [k.b[0], y + e.h, k.b[1]], [k.a[0], y + e.h, k.a[1]], i > 0.7 ? '#e6d3c4' : '#e4e0d8', [[0, -3], [k.len, -3], [k.len, e.h], [0, e.h]]));
   }
 
@@ -309,7 +321,8 @@ export function buildBuildings(groups, env) {
 
   if (begin('edges')) {
   // ---- solar carports ---------------------------------------------------------------
-  for (const [a, b] of D.CARPORTS) {
+  for (const [k, [a, b]] of D.CARPORTS.entries()) {
+    tag(`carport-${num(k)}`);
     const e = new Edge(a, b), y = D.terrain((a[1] + b[1]) / 2);
     const n = Math.ceil(e.len / 12);
     for (let i = 0; i < n; i++) {
@@ -325,6 +338,7 @@ export function buildBuildings(groups, env) {
   if (begin('landscape')) {
   // ---- open-air theatre ----------------------------------------------------------------
   {
+    tag('theatre');
     const { c, r0, r1, a0, a1 } = D.THEATRE, rows = 10, n = 36, dr = (r1 - r0) / rows, pt = (a, R, y) => [c[0] + Math.cos(a) * R, y, c[1] + Math.sin(a) * R];
     for (let i = 0; i < rows; i++) for (let k = 0; k < n; k++) {
       const p = a0 + ((a1 - a0) * k) / n, q = a0 + ((a1 - a0) * (k + 1)) / n, A0 = r0 + i * dr, y = 0.42 * (i + 1), col = k % 6 === 0 ? '#d8d2c6' : '#f0ece3';
@@ -336,15 +350,16 @@ export function buildBuildings(groups, env) {
     }
   }
   // playground shade canopies, lamps, benches, flags
-  for (const p of D.PLAYGROUNDS) {
+  for (const [i, p] of D.PLAYGROUNDS.entries()) {
+    tag(`playground-${num(i)}/shade`);
     const m = [0, 1].map((k) => (p[0][k] + p[1][k] + p[2][k]) / 3), y = D.terrain(m[1]);
     solid.box(m[0] - 3, y + 2.8, m[1] - 2, m[0] + 3, y + 2.95, m[1] + 2, WHITE);
     for (const sx of [-2.6, 2.5]) solid.box(m[0] + sx, y - 0.5, m[1], m[0] + sx + 0.12, y + 2.8, m[1] + 0.12, STEEL);
   }
-  const lamp = (x, z) => { const y = D.groundAt(x, z); solid.box(x - 0.07, y, z - 0.07, x + 0.07, y + 4.4, z + 0.07, '#4a5160'); solid.box(x - 0.3, y + 4.4, z - 0.3, x + 0.3, y + 4.9, z + 0.3, '#e9e6d8'); };
-  const bench = (x, z) => { const y = D.groundAt(x, z); solid.box(x - 0.25, y + 0.38, z - 0.9, x + 0.25, y + 0.46, z + 0.9, '#d9902f'); solid.box(x - 0.2, y, z - 0.8, x + 0.2, y + 0.38, z - 0.72, '#23272d'); solid.box(x - 0.2, y, z + 0.72, x + 0.2, y + 0.38, z + 0.8, '#23272d'); };
+  const lamp = (x, z) => { tag(posId('lamp', x, z)); const y = D.groundAt(x, z); solid.box(x - 0.07, y, z - 0.07, x + 0.07, y + 4.4, z + 0.07, '#4a5160'); solid.box(x - 0.3, y + 4.4, z - 0.3, x + 0.3, y + 4.9, z + 0.3, '#e9e6d8'); };
+  const bench = (x, z) => { tag(posId('bench', x, z)); const y = D.groundAt(x, z); solid.box(x - 0.25, y + 0.38, z - 0.9, x + 0.25, y + 0.46, z + 0.9, '#d9902f'); solid.box(x - 0.2, y, z - 0.8, x + 0.2, y + 0.38, z - 0.72, '#23272d'); solid.box(x - 0.2, y, z + 0.72, x + 0.2, y + 0.38, z + 0.8, '#23272d'); };
   const cols = ['#23a39a', '#e07b28', '#3457b1', '#2f9e4c', '#5a3f94'];
-  for (let i = 0, z = D.NORTH_FACE + 14; z < D.BLOCKS.b1.z1; z += 12, i++) for (const x of [D.CARDO.x0 + 5, D.CARDO.x1 - 5]) { lamp(x, z); solid.box(x + 0.1, 2.6, z, x + 0.9, 3.9, z + 0.05, cols[i % 5]); bench(x < 70 ? x - 1.4 : x + 1.4, z + 5); }
+  for (let i = 0, z = D.NORTH_FACE + 14; z < D.BLOCKS.b1.z1; z += 12, i++) for (const x of [D.CARDO.x0 + 5, D.CARDO.x1 - 5]) { lamp(x, z); tag(posId('banner', x, z)); solid.box(x + 0.1, 2.6, z, x + 0.9, 3.9, z + 0.05, cols[i % 5]); bench(x < 70 ? x - 1.4 : x + 1.4, z + 5); }
   for (let x = D.PROMENADE.x0 + 8; x < D.PROMENADE.x1; x += 22) for (const z of [D.PROMENADE.z0 + 5, D.PROMENADE.z1 - 5]) lamp(x, z);
 
   end(); }

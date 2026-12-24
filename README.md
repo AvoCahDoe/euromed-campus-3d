@@ -15,6 +15,14 @@ A Three.js replica of the Université Euromed de Fès (UEMF) campus, at 1:1 scal
 
 Big buildings are **plain volumes**; everything around them (ground, paths, garden, park, theatre, stadium, stairs, gates, parking, cars) has textures and details. Divisions are finalised one at a time: see [DIVISIONS.md](DIVISIONS.md). To preview fully detailed buildings, add `?detail=all` to the URL.
 
+## Element ids (for editing)
+
+Every element has an id. Open the app with [`?dev`](https://avocahdoe.github.io/euromed-campus-3d/?dev) (always on with `npm run dev`), press **ID** or the **I** key, then tap an element: it turns pink and its id can be copied. It also works in walk mode.
+
+- `b1`, `path-07`, `stand-w-n`: one element. `lamp_65_-61`, `olive_-15_170`: loose objects, named by position in metres.
+- `road-03/kerb`: a part of an element; `road-03` means all of it.
+- Preview a removal with `?hide=b1,path-07`. To make it permanent, add the id to `REMOVED` in `app/src/edits.js`; the other ids stay the same.
+
 ## Walk mode controls
 
 | Action | PC | Phone |

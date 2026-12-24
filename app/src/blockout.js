@@ -1,6 +1,6 @@
 // Plain volumes: one flat colour per division, dark outlines, nothing else.
 import * as THREE from 'three';
-import { Batch, edgesOf } from './batch.js';
+import { Batch, edgesOf, tag } from './batch.js';
 import { detailed, tint } from './divisions.js';
 import * as D from './data.js';
 export function buildBlockout(groups, solids) {
@@ -11,6 +11,7 @@ export function buildBlockout(groups, solids) {
     const b = new Batch(), lines = [];
     for (const s of solids) {
       if (s.div !== div || detailed(s.part)) continue;
+      tag(s.eid);
       const lo = s.y0 ?? Math.min(-1, ...s.poly.map((p) => D.terrain(p[1]) - 1)), col = s.color ?? tint(div);
       b.flat(s.poly, s.h, col, s.hole ? [s.hole] : []);
       if (s.y0 !== undefined) b.flat(s.poly, s.y0, col);
@@ -22,8 +23,8 @@ export function buildBlockout(groups, solids) {
     }
     if (div === 'teaching' && !detailed('stairs')) { // stairs as two ramps, then the upper street
       const { x0, x1 } = D.CARDO, { z0, z1 } = D.STAIR, c = '#a9aeb5';
-      b.quad([x0, 0, z1], [x1, 0, z1], [x1, 5.25, z0], [x0, 5.25, z0], c);
-      b.quad([x0, 5.25, z0], [x1, 5.25, z0], [x1, 5.25, D.BLOCKS.b3.z0], [x0, 5.25, D.BLOCKS.b3.z0], '#c2c4c6');
+      tag('stairs'); b.quad([x0, 0, z1], [x1, 0, z1], [x1, 5.25, z0], [x0, 5.25, z0], c);
+      tag('upper-street'); b.quad([x0, 5.25, z0], [x1, 5.25, z0], [x1, 5.25, D.BLOCKS.b3.z0], [x0, 5.25, D.BLOCKS.b3.z0], '#c2c4c6');
     }
     if (!b.p.length) continue;
     const m = new THREE.Mesh(b.geometry(), mat); m.castShadow = m.receiveShadow = true; group.add(m);

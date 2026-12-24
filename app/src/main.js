@@ -13,6 +13,8 @@ import { buildNature } from './nature.js';
 import { Nav } from './nav.js';
 import { search } from './search.js';
 import { STR, COLORS } from './i18n.js';
+import { Inspector } from './inspect.js';
+import { gone, rootOf } from './edits.js';
 
 const $ = (s) => document.querySelector(s);
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
@@ -41,10 +43,10 @@ scene.add(new THREE.HemisphereLight('#dcebf7', '#b3aa94', 2.3));
 const sun = new THREE.DirectionalLight('#fff1dc', 3.1); sun.castShadow = true; scene.add(sun, sun.target);
 
 const SOLIDS = solids();
-const groups = Object.fromEntries(DIVISIONS.map((d) => { const g = new THREE.Group(); scene.add(g); return [d.id, g]; }));
+const groups = Object.fromEntries(DIVISIONS.map((d) => { const g = new THREE.Group(); g.name = d.id; scene.add(g); return [d.id, g]; }));
 buildGround(scene, groups.ground); buildBlockout(groups, SOLIDS); buildBuildings(groups, env);
 const thin = buildNature(groups);
-let nav; const getNav = () => (nav ??= new Nav(SOLIDS.filter(onFoot), PATHS, [...ROADS, ...OSM_ROADS]));
+let nav; const getNav = () => (nav ??= new Nav(SOLIDS.filter(onFoot), PATHS.filter((p) => !gone(p.id)), [...ROADS, ...OSM_ROADS].filter((p) => !gone(p.id))));
 
 // invisible volumes for tapping a building
 const picks = new THREE.Group();
@@ -111,7 +113,7 @@ function stepWalk(dt) {
 }
 addEventListener('keydown', (e) => {
   if (mode === 'walk' && !/INPUT|SELECT/.test(e.target.tagName)) { if (e.key === '+' || e.key === '=') setSpeed(me.speed + 2); if (e.key === '-') setSpeed(me.speed - 2); if (e.code === 'Space') { e.preventDefault(); joy.tap = true; } }
-  if (e.code === 'Escape') { if (!$('#drop').hidden) closeDrop(); else if (mode === 'walk') leaveWalk(); else closeCard(); } if (mode === 'walk' && !/INPUT|SELECT/.test(e.target.tagName)) { keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); } });
+  if (e.code === 'Escape') { if (!$('#drop').hidden) closeDrop(); else if (mode === 'walk') leaveWalk(); else if (inspecting) setInspect(false); else closeCard(); } if (mode === 'walk' && !/INPUT|SELECT/.test(e.target.tagName)) { keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); } });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 
 addEventListener('wheel', (e) => { if (mode === 'walk' && e.target === renderer.domElement) setSpeed(me.speed - Math.sign(e.deltaY) * 2); }, { passive: true });
@@ -125,8 +127,10 @@ cv.addEventListener('pointerdown', (e) => { closeDrop(); tween = null; down = do
 cv.addEventListener('pointermove', (e) => { if (mode !== 'walk' || !down || down.id !== e.pointerId) return; const k = coarse ? 0.0052 : 0.0036; me.yaw += (e.clientX - down.x) * k; me.pitch = THREE.MathUtils.clamp(me.pitch + (e.clientY - down.y) * k, -1.2, 1.3); down.x = e.clientX; down.y = e.clientY; wake(); });
 const ray = new THREE.Raycaster();
 cv.addEventListener('pointerup', (e) => {
-  if (mode === 'map' && down && !down.multi && Math.hypot(e.clientX - down.X, e.clientY - down.Y) < 6) {
-    ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera);
+  if ((mode === 'map' || inspecting) && down && !down.multi && Math.hypot(e.clientX - down.X, e.clientY - down.Y) < 6) {
+    const at = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+    if (inspecting) { down = null; pickId(at); return; }
+    ray.setFromCamera(at, camera);
     const hit = ray.intersectObjects(picks.children.filter((o) => groups[o.userData.div].visible))[0]; hit && byId[hit.object.userData.id] ? select(byId[hit.object.userData.id], false) : closeCard();
   }
   down = null;
@@ -137,6 +141,31 @@ const stick = (e) => { const b = st.getBoundingClientRect(); let x = (e.clientX 
 st.addEventListener('pointerdown', (e) => { sid = e.pointerId; st.setPointerCapture(sid); stick(e); });
 st.addEventListener('pointermove', (e) => e.pointerId === sid && stick(e));
 for (const n of ['pointerup', 'pointercancel']) st.addEventListener(n, () => { sid = null; joy.x = joy.y = 0; knob.style.transform = ''; });
+
+// ---- element ids (development only: ?dev in the URL, or the local dev server) ----------
+const dev = import.meta.env.DEV || new URLSearchParams(location.search).has('dev');
+let inspector = null, inspecting = false, picked = [], several = false, missed = false;
+function setInspect(on) {
+  if (on) { inspector ??= new Inspector(scene); closeCard(); }
+  inspecting = on; picked = []; missed = false; document.body.classList.toggle('ids', on); $('#t-ids').ariaPressed = String(on); $('#ids').hidden = !on; drawIds();
+}
+function pickId(at) {
+  const h = inspector.pick(at, camera, { x: 2 / innerWidth, y: 2 / innerHeight }); missed = !h;
+  if (h) { const known = picked.some((p) => p.id === h.id); picked = !several ? [h] : known ? picked.filter((p) => p.id !== h.id) : [...picked, h]; } else if (!several) picked = [];
+  drawIds();
+}
+function drawIds() {
+  inspector?.mark(picked.map((p) => p.id)); wake(); if (!inspecting) return;
+  const one = picked.length === 1 && picked[0].id.includes('/') && rootOf(picked[0].id), name = (id) => DIVISIONS.find((d) => d.id === id)[lang];
+  $('#ids').innerHTML = `<button class="x" aria-label="${t('close')}">×</button><h2>${t('ids')}</h2>${picked.length ? `<ul>${picked.map((p) => `<li><code>${p.id}</code><small>${name(p.div)} · x ${p.at.x.toFixed(0)}, z ${p.at.z.toFixed(0)}</small></li>`).join('')}</ul><div class="acts"><button class="btn pri" id="idc">${t('copy')}</button>${one ? `<button class="btn" id="idw">${t('whole')(one)}</button>` : ''}<button class="btn" id="idx">${t('clear')}</button></div>` : `<p>${t(missed ? 'idsNone' : 'idsHelp')}</p>`}<label><input type="checkbox" id="idm" ${several ? 'checked' : ''}>${t('multi')}</label>`;
+  $('#ids .x').onclick = () => setInspect(false); $('#idm').onchange = (e) => { several = e.target.checked; };
+  if (!picked.length) return;
+  $('#idc').onclick = async () => { const s = picked.map((p) => p.id).join(', '); try { await navigator.clipboard.writeText(s); $('#idc').textContent = '✓'; setTimeout(() => { if ($('#idc')) $('#idc').textContent = t('copy'); }, 1500); } catch { hint(s, 8000); } };
+  $('#idx').onclick = () => { picked = []; drawIds(); };
+  if (one) $('#idw').onclick = () => { picked = [{ ...picked[0], id: one }]; drawIds(); };
+}
+$('#t-ids').hidden = !dev; $('#t-ids').onclick = () => setInspect(!inspecting);
+if (dev) addEventListener('keydown', (e) => { if (e.code === 'KeyI' && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|SELECT/.test(e.target.tagName)) setInspect(!inspecting); });
 
 // ---- labels -----------------------------------------------------------------------------
 const PRI = ['agora', 'b1', 'b2', 'b3', 'b4', 'sport', 'gate_s', 'stadium', 'theatre', 'tower', 'garden', 'r1', 'stairs', 'gate_w'];
@@ -314,10 +343,10 @@ function focusDivision(id) {
 function setLang(l) {
   lang = l; store.set('lang', l); document.documentElement.lang = l; $('#lang').textContent = l === 'fr' ? 'EN' : 'FR'; $('#lang').ariaLabel = l === 'fr' ? 'English' : 'Français';
   q.placeholder = t('ph'); q.ariaLabel = t('ph'); $('#exit').textContent = t('exit'); $('#jump').textContent = t('jump'); $('#spl').textContent = t('speed');
-  for (const [id, k] of [['compass', 'north'], ['in', 'zin'], ['out', 'zout'], ['gps', 'gps'], ['walk', 'walk'], ['set', 'set'], ['div', 'div']]) { const b = $(`#t-${id}`); b.title = t(k); b.ariaLabel = t(k); }
+  for (const [id, k] of [['compass', 'north'], ['in', 'zin'], ['out', 'zout'], ['gps', 'gps'], ['walk', 'walk'], ['set', 'set'], ['div', 'div'], ['ids', 'ids']]) { const b = $(`#t-${id}`); b.title = t(k); b.ariaLabel = t(k); }
   $('#credit').innerHTML = `${t('data')} · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>`;
   labels.forEach((o) => { o.el.lastElementChild.textContent = o.p[l]; o.w = 0; });
-  if (!$('#settings').hidden) redrawPanel(); if (!$('#drop').hidden) list(); if (selected) { const p = selected, r = routeState; select(p, false); if (r) openRoute(p); } wake();
+  if (!$('#settings').hidden) redrawPanel(); if (!$('#drop').hidden) list(); if (inspecting) drawIds(); if (selected) { const p = selected, r = routeState; select(p, false); if (r) openRoute(p); } wake();
 }
 $('#lang').onclick = () => setLang(lang === 'fr' ? 'en' : 'fr');
 
@@ -343,4 +372,4 @@ const openHash = () => { const p = byId[location.hash.slice(1)]; if (p && p !== 
 addEventListener('hashchange', openHash); openHash();
 requestAnimationFrame((n) => { frame(n); const b = $('#boot'); b.style.opacity = 0; setTimeout(() => b.remove(), 450); });
 // hooks for the automated browser check
-window.__campus = { renderer, scene, camera, controls, me, info: () => ({ mode, eff, dpr, fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, gps: gps.visible && gps.position.toArray(), route: routeState?.result && { m: routeState.result.length, stairs: routeState.result.stairs }, selected: selected?.id }), view: (p, q) => { tween = null; camera.position.set(...p); controls.target.set(...q); controls.update(); wake(); }, enterWalk };
+window.__campus = { renderer, scene, camera, controls, me, info: () => ({ mode, eff, dpr, fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, gps: gps.visible && gps.position.toArray(), route: routeState?.result && { m: routeState.result.length, stairs: routeState.result.stairs }, selected: selected?.id }), view: (p, q) => { tween = null; camera.position.set(...p); controls.target.set(...q); controls.update(); wake(); }, enterWalk, ids: () => (inspector ??= new Inspector(scene)).all(), picked: () => picked.map((p) => p.id) };

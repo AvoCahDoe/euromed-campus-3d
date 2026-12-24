@@ -2,6 +2,7 @@
 //  aerial = traced from imagery · doc = Transsolar DCE report 26/05/2015
 //  photo = official ueuromed.org photos · est = estimated
 import { px2m, roof2ground, fitRect, rectPoly } from './geo.js';
+import { num } from './edits.js';
 
 const roofRect = (pts, H) => fitRect(pts.map((p) => roof2ground(p, H)));
 const roofPoly = (pts, H) => pts.map((p) => roof2ground(p, H));
@@ -76,14 +77,14 @@ export const INCUB = roofRect([[1644, 595], [1727, 577], [1740, 630], [1660, 650
 // Stands: a flat white back strip, then rows stepping down to the pitch; the middle bay is open.
 export const STANDS = [[HALL.x1, PITCH.x0, 10.5], [EASTWING.x0, PITCH.x1, 9]].map(([back, front, top]) => {
   const s = Math.sign(front - back), rows = 14, lip = back + s * 8, end = front - s * 2.5, zm = (HALL.z0 + HALL.z1) / 2, hs = (top - 1.4) / rows;
-  return { back, front, top, s, rows, lip, end, step: (end - lip) / rows, rowTop: (i) => top - 0.6 - hs * i, bays: [[PITCH.z0 + 1, zm - 10], [zm + 10, PITCH.z1 + 8]] };
+  return { eid: s > 0 ? 'stand-w' : 'stand-e', back, front, top, s, rows, lip, end, step: (end - lip) / rows, rowTop: (i) => top - 0.6 - hs * i, bays: [[PITCH.z0 + 1, zm - 10], [zm + 10, PITCH.z1 + 8]] };
 });
 
 // ---- generic extruded buildings -------------------------------------------
 const res = (pts, H) => roofPoly(pts.map(([x, y]) => [250 + x / 2.5, 560 + y / 2.5]), H);
 export const EXTRUDED = [
-  { id: 'r1', kind: 'res', white: true, h: 16.5, poly: res([[120, 145], [330, 82], [352, 152], [218, 196], [245, 290], [155, 302]], 16.5) },
-  { id: 'r1', kind: 'res', white: true, h: 16.5, poly: res([[172, 335], [250, 315], [275, 392], [430, 360], [455, 425], [230, 500]], 16.5) },
+  { id: 'r1', eid: 'r1-north', kind: 'res', white: true, h: 16.5, poly: res([[120, 145], [330, 82], [352, 152], [218, 196], [245, 290], [155, 302]], 16.5) },
+  { id: 'r1', eid: 'r1-south', kind: 'res', white: true, h: 16.5, poly: res([[172, 335], [250, 315], [275, 392], [430, 360], [455, 425], [230, 500]], 16.5) },
   { id: 'r2', kind: 'res', h: 16.5, poly: res([[380, 505], [445, 488], [540, 800], [470, 825]], 16.5) },
   { id: 'r3', kind: 'res', h: 16.5, poly: res([[175, 562], [240, 547], [285, 680], [370, 655], [390, 720], [240, 765]], 16.5) },
   { id: 'r4', kind: 'res', h: 16.5, poly: res([[218, 828], [280, 810], [380, 1130], [315, 1150]], 16.5) },
@@ -91,10 +92,10 @@ export const EXTRUDED = [
   { id: 'r6', kind: 'res', h: 16.5, poly: res([[580, 1130], [645, 1108], [735, 1430], [672, 1447]], 16.5) },
   { id: 'r7', kind: 'res', h: 16.5, poly: res([[362, 1195], [428, 1175], [520, 1490], [460, 1512]], 16.5) },
   { id: 'west', kind: 'office', h: 12, poly: roofPoly([[866, 1152], [972, 1128], [998, 1225], [893, 1252]], 12) },
-  { kind: 'plain', h: 5, poly: roofPoly([[866, 1088], [955, 1065], [966, 1104], [878, 1128]], 5) },
-  { kind: 'plain', h: 4.5, poly: roofPoly([[1615, 497], [1672, 482], [1685, 512], [1620, 532]], 4.5) },
-  { kind: 'plain', h: 4, poly: roofPoly([[1537, 240], [1552, 236], [1574, 317], [1556, 322]], 4) },
-  { kind: 'plain', h: 4, poly: roofPoly([[843, 572], [903, 556], [908, 588], [850, 604]], 4) },
+  { eid: 'annex-1', kind: 'plain', h: 5, poly: roofPoly([[866, 1088], [955, 1065], [966, 1104], [878, 1128]], 5) },
+  { eid: 'annex-2', kind: 'plain', h: 4.5, poly: roofPoly([[1615, 497], [1672, 482], [1685, 512], [1620, 532]], 4.5) },
+  { eid: 'annex-3', kind: 'plain', h: 4, poly: roofPoly([[1537, 240], [1552, 236], [1574, 317], [1556, 322]], 4) },
+  { eid: 'annex-4', kind: 'plain', h: 4, poly: roofPoly([[843, 572], [903, 556], [908, 588], [850, 604]], 4) },
   { kind: 'plain', h: 5, poly: roofPoly([[1572, 1118], [1610, 1108], [1613, 1125], [1577, 1135]], 5), id: 'gate_s' },
   { kind: 'plain', h: 6, poly: roofPoly([[1053, 1254], [1085, 1246], [1088, 1262], [1056, 1270]], 6), id: 'gate_w' },
 ];
@@ -115,7 +116,7 @@ export const CONTEXT = [
   [[2030, 960], [2135, 945], [2145, 1005], [2045, 1025], 17],
   [[1600, 1275], [1780, 1215], [1810, 1290], [1620, 1345], 9], [[1650, 1335], [1810, 1290], [1865, 1405], [1720, 1465], 9],
   [[1025, 1435], [1110, 1400], [1165, 1525], [1070, 1536], 8],
-].map((r) => ({ h: r[4], poly: roofPoly(r.slice(0, 4), r[4]) }));
+].map((r, i) => ({ eid: `city-${num(i)}`, h: r[4], poly: roofPoly(r.slice(0, 4), r[4]) }));
 
 // ---- ground surfaces, painted in order ------------------------------------
 export const GRASS = [

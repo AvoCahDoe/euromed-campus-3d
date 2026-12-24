@@ -1,14 +1,20 @@
 import * as THREE from 'three';
 import { area } from './geo.js';
+import { gone } from './edits.js';
 // Collects flat-shaded, vertex-coloured triangles into one draw call.
 const cache = new Map();
 const rgb = (c) => {
   if (!cache.has(c)) cache.set(c, new THREE.Color(c).toArray());
   return cache.get(c);
 };
+// Triangles added after tag(id) belong to that element (see edits.js).
+let cur, skip = false;
+export const tag = (id) => { cur = id; skip = gone(id); };
 export class Batch {
-  constructor() { this.p = []; this.n = []; this.c = []; this.u = []; }
+  constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.runs = []; }
   tri(a, b, c, col, uv) {
+    if (skip) return;
+    if (!this.runs.length || this.runs.at(-1)[1] !== cur) this.runs.push([this.p.length / 9, cur]);
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
@@ -64,6 +70,7 @@ export class Batch {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
+    g.userData.runs = this.runs; // [first triangle, element id]
     this.p = this.n = this.c = this.u = [];
     return g;
   }

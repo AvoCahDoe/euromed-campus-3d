@@ -8,6 +8,7 @@ import { solids as solidsOf, onFoot } from '../src/solids.js';
 import { Player, SPEED, GRAVITY } from '../src/player.js';
 import { DIVISIONS, DETAIL, detailed, divisionOf } from '../src/divisions.js';
 import { search } from '../src/search.js';
+import { gone, nameAll } from '../src/edits.js';
 
 const near = (a, b, tol, m) => assert.ok(Math.abs(a - b) <= tol, `${m}: ${a} vs ${b} (±${tol})`);
 const door = (p) => p.door ?? p.at;
@@ -110,4 +111,17 @@ test('big buildings stay plain, everything around them is detailed', () => {
 test('stand rows can be climbed by jumping', () => {
   const k = D.STANDS[0], p = player(k.end + k.s * 1.2, k.bays[0][0] + 20); p.yaw = (k.s * Math.PI) / 2;
   run(p, 12, { f: 1, jump: true }); assert.ok(p.y > k.top - 1.2, `only reached ${p.y}`);
+});
+test('every solid has an element id, and ids are not shared by different buildings', () => {
+  assert.ok(all.every((s) => s.eid));
+  const multi = /^(stand-|theatre$)/, once = all.filter((s) => !multi.test(s.eid)).map((s) => s.eid);
+  assert.equal(new Set(once).size, once.length);
+});
+test('removing an element also removes its parts, and nothing else', () => {
+  const s = new Set(['road-03', 'b1/roof']);
+  for (const id of ['road-03', 'road-03/kerb', 'b1/roof']) assert.ok(gone(id, s), id);
+  for (const id of ['road-04', 'road-030', 'b1', 'b1/loggia', undefined]) assert.ok(!gone(id, s), String(id));
+});
+test('objects in the same square metre get different ids', () => {
+  assert.deepEqual(nameAll('olive', [{ x: 1.1, z: -0.2 }, { x: 0.9, z: 0.1 }, { x: -5, z: 3 }]).map((o) => o.id), ['olive_1_0', 'olive_1_0b', 'olive_-5_3']);
 });
