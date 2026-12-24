@@ -7,10 +7,10 @@ export function buildBlockout(groups, solids) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   const ink = new THREE.LineBasicMaterial({ color: '#4d5c66', transparent: true, opacity: 0.55 });
   for (const [div, group] of Object.entries(groups)) {
-    if (div === 'ground' || detailed(div)) continue;
+    if (div === 'ground') continue;
     const b = new Batch(), lines = [];
     for (const s of solids) {
-      if (s.div !== div) continue;
+      if (s.div !== div || detailed(s.part)) continue;
       const lo = s.y0 ?? Math.min(-1, ...s.poly.map((p) => D.terrain(p[1]) - 1)), col = s.color ?? tint(div);
       b.flat(s.poly, s.h, col, s.hole ? [s.hole] : []);
       if (s.y0 !== undefined) b.flat(s.poly, s.y0, col);
@@ -20,7 +20,7 @@ export function buildBlockout(groups, solids) {
         if (s.poly.length < 15) lines.push(e.a[0], lo, e.a[1], e.a[0], s.h, e.a[1]);
       }
     }
-    if (div === 'teaching') { // stairs as two ramps, then the upper street
+    if (div === 'teaching' && !detailed('stairs')) { // stairs as two ramps, then the upper street
       const { x0, x1 } = D.CARDO, { z0, z1 } = D.STAIR, c = '#a9aeb5';
       b.quad([x0, 0, z1], [x1, 0, z1], [x1, 5.25, z0], [x0, 5.25, z0], c);
       b.quad([x0, 5.25, z0], [x1, 5.25, z0], [x1, 5.25, D.BLOCKS.b3.z0], [x0, 5.25, D.BLOCKS.b3.z0], '#c2c4c6');

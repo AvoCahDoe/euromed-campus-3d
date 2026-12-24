@@ -17,10 +17,26 @@ const noise = (g, s, n, a, r) => {
     const k = 1 + r() * 3; g.fillRect(r() * s, r() * s, k, k);
   }
 };
-export const grassTex = () => make(256, 9, (g, s) => { g.fillStyle = '#e9e9e9'; g.fillRect(0, 0, s, s); noise(g, s, 9000, 0.28, rng(3)); });
-export const concreteTex = () => make(256, 5, (g, s) => {
-  g.fillStyle = '#f2f2f2'; g.fillRect(0, 0, s, s); noise(g, s, 3000, 0.08, rng(5));
-  g.strokeStyle = 'rgba(0,0,0,.12)'; g.strokeRect(0, 0, s, s);
+const blot = (g, s, n, k, a, r) => { // soft seamless patches
+  for (let i = 0; i < n; i++) {
+    const x = r() * s, y = r() * s, q = k * (0.5 + r()), c = r() > 0.5 ? '255,255,255' : '0,0,0';
+    for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) { const h = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, q); h.addColorStop(0, `rgba(${c},${a})`); h.addColorStop(1, `rgba(${c},0)`); g.fillStyle = h; g.fillRect(x + ox - q, y + oy - q, q * 2, q * 2); }
+  }
+};
+const base = (g, s, c) => { g.fillStyle = c; g.fillRect(0, 0, s, s); };
+export const grassTex = () => make(512, 7, (g, s) => { // short blades
+  const r = rng(3); base(g, s, '#dcdcd6'); blot(g, s, 60, 70, 0.035, r);
+  for (let i = 0; i < 15000; i++) { const x = r() * s, y = r() * s, l = 3 + r() * 8, v = Math.floor(120 + r() * 135); g.strokeStyle = `rgba(${v},${v},${Math.floor(v * 0.8)},.42)`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 5, y - l); g.stroke(); }
+});
+export const soilTex = () => make(512, 14, (g, s) => { // dry earth with clods and stones
+  const r = rng(4); base(g, s, '#e4e0da'); blot(g, s, 90, 60, 0.03, r); noise(g, s, 14000, 0.2, r);
+  for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(90,80,65,${0.15 + r() * 0.25})`; g.beginPath(); g.ellipse(r() * s, r() * s, 1 + r() * 3, 1 + r() * 2, r() * 3, 0, 7); g.fill(); }
+});
+export const asphaltTex = () => make(512, 6, (g, s) => { const r = rng(6); base(g, s, '#e6e6e6'); blot(g, s, 40, 80, 0.025, r); noise(g, s, 26000, 0.2, r); });
+export const concreteTex = () => make(512, 4, (g, s) => { // large slabs with joints
+  const r = rng(5); base(g, s, '#f0efec'); blot(g, s, 40, 80, 0.02, r); noise(g, s, 6000, 0.08, r);
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { g.fillStyle = `rgba(0,0,0,${r() * 0.05})`; g.fillRect((i * s) / 2, (j * s) / 2, s / 2, s / 2); }
+  g.strokeStyle = 'rgba(70,60,45,.3)'; g.lineWidth = 3; g.strokeRect(0, 0, s, s); g.strokeRect(s / 2, -4, s, s + 8); g.strokeRect(-4, s / 2, s + 8, s);
 });
 // Promenade paving: dark stone lozenges framed by pale diagonal bands (photo).
 export const latticeTex = () => make(512, 7, (g, s) => {

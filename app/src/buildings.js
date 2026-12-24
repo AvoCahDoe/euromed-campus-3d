@@ -12,8 +12,8 @@ const WHITE = '#f1f0ec', SLATE = '#5a5f6d', DARK = '#262c36', ROOF = '#cbb9a3', 
 export function buildBuildings(groups, env) {
   let solid, glass, mouch, res, solar, lattice, veil, scene;
   const mats = {};
-  const begin = (div) => {
-    if (!detailed(div)) return false;
+  const begin = (div, part = div) => {
+    if (!detailed(part)) return false;
     [solid, glass, mouch, res, solar, lattice, veil] = Array.from({ length: 7 }, () => new Batch()); scene = groups[div];
     return true;
   };
@@ -97,6 +97,9 @@ export function buildBuildings(groups, env) {
     rings.slice(1).forEach((hi, k) => { const lo = rings[k]; for (let i = 0; i < n; i++) { const j = (i + 1) % n; (k ? glass : solid).quad(lo[i], lo[j], hi[j], hi[i], k ? ['#3f9bc0', '#55b4d2', '#7ccbe0'][k - 1] : WHITE); } });
   }
 
+  end(); }
+
+  if (begin('teaching', 'stairs')) {
   // ---- footbridges over the cardo: two decks each (photos) -------------------
   for (const z of [D.STAIR.z0 - 5, D.BLOCKS.b3.z0 + 14]) {
     const x0 = D.CARDO.x0, x1 = D.CARDO.x1;
@@ -152,25 +155,27 @@ export function buildBuildings(groups, env) {
   };
   const face = (rc) => { const [a, b, c, d] = rectPoly(rc); return { S: new Edge(d, c), N: new Edge(b, a), E: new Edge(c, b), W: new Edge(a, d) }; };
 
+  const H = D.HALL, zm = (H.z0 + H.z1) / 2;
   if (begin('sport')) {
   // sports hall
-  const H = D.HALL, zm = (H.z0 + H.z1) / 2;
   vol(H, 13, WHITE); const hf = face(H);
   curtain(hf.W, 0.3, 6); curtain(hf.N, 0.3, 9, 6, 46); curtain(hf.S, 0, 9, 6, 46);
   solid.slab(hf.W, 0, hf.W.len, 7, 7.4, 0, 1.4, WHITE);
   saw(H.x0 + 9, H.x1 - 5, H.z0 + 12, zm - 9, 13, 11); saw(H.x0 + 9, H.x1 - 5, zm + 12, H.z1 - 8, 13, 11);
   roofKit({ x0: H.x0 + 3, x1: H.x1 - 4, z0: zm - 8, z1: zm + 10 }, 13, 18);
 
+  end(); }
+
+  if (begin('sport', 'stadium')) {
   // stands: seats step down towards the pitch, centre bay is open
   const seat = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.45, 0.42), new THREE.MeshLambertMaterial(), 6000);
   let ns = 0; const M = new THREE.Matrix4(), colr = ['#d3402f', '#2d5fae', '#2f9e4c'].map((c) => new THREE.Color(c));
   const Q = D.PITCH;
-  const stand = (back, front, top) => {
-    const s = Math.sign(front - back), rows = 14, lip = back + s * 8, end = front - s * 2.5, step = (end - lip) / rows, hs = (top - 1.4) / rows;
+  const stand = ({ back, front, top, s, rows, lip, end, step, rowTop, bays }) => {
     const X = (a, b) => [Math.min(a, b), Math.max(a, b)];
-    for (const [z0, z1] of [[Q.z0 + 1, zm - 10], [zm + 10, Q.z1 + 8]]) {
+    for (const [z0, z1] of bays) {
       for (let i = 0; i < rows; i++) {
-        const [a, b] = X(lip + step * i, lip + step * (i + 1)), y = top - 0.6 - hs * i;
+        const [a, b] = X(lip + step * i, lip + step * (i + 1)), y = rowTop(i);
         solid.box(a, 0, z0, b, y, z1, '#c9c2b6');
         for (let z = z0 + 0.8; z < z1 - 0.6; z += 0.62) {
           if (Math.abs(z - (z0 + z1) / 2) < 0.9 || i === 9 || ns >= 6000) continue;
@@ -194,7 +199,7 @@ export function buildBuildings(groups, env) {
     const g = new Edge(s > 0 ? [lip, zm - 10] : [lip, zm + 10], s > 0 ? [lip, zm + 10] : [lip, zm - 10]);
     const gx = lip - s * 3; glass.box(gx - 0.05, 3.4, zm - 10, gx + 0.05, top - 0.8, zm + 10, '#2f3f4c'); void g;
   };
-  stand(H.x1, Q.x0, 10.5); stand(D.EASTWING.x0, Q.x1, 9);
+  D.STANDS.forEach(stand);
   seat.count = ns; seat.receiveShadow = true; scene.add(seat);
   solid.box(H.x1, 0, Q.z0 - 3, Q.x1 - 14, 2.6, Q.z0 - 2.4, WHITE); // opening = pitch entrance
   solid.box(H.x1, 0, Q.z1 + 4, D.EASTWING.x0, 2.6, Q.z1 + 4.6, WHITE);
@@ -207,18 +212,24 @@ export function buildBuildings(groups, env) {
   }
   for (const x of [Q.x0 + 4, Q.x1 - 4]) for (const z of [Q.z0 - 5, Q.z1 + 7]) { solid.box(x, 0, z, x + 0.5, 26, z + 0.5, '#4a4f55'); solid.box(x - 1.8, 24, z - 0.2, x + 2.3, 27, z + 0.3, '#2c3036'); }
 
+  end(); }
+
+  if (begin('sport')) {
   // garden wing
   const W = D.EASTWING; vol(W, 8, WHITE); curtain(face(W).E, 0.2, 6.5, 2, face(W).E.len - 2); curtain(face(W).N, 0.2, 6.5, 2, 20);
   saw(W.x0 + 9, W.x1 - 3, W.z0 + 10, W.z0 + 36, 8, 7); saw(W.x0 + 9, W.x1 - 3, W.z1 - 34, W.z1 - 18, 8, 5);
   end(); }
 
-  if (begin('agora')) {
+  if (begin('agora', 'preau')) {
   const C = D.PREAU;
   for (const z of [C.z0, C.z1 - 3]) solid.box(C.x0, 9.2, z, C.x1 + 4, 10, z + 3, WHITE);
   for (const x of [C.x0, C.x1 + 1]) solid.box(x, 9.2, C.z0, x + 3, 10, C.z1, WHITE);
   { const n = 12, d = (C.x1 - C.x0 - 2) / n; for (let i = 0; i < n; i++) { const a = C.x0 + 3 + i * d; veil.quad([a, 9.4, C.z1 - 3], [a + d / 2, 11, C.z1 - 3], [a + d / 2, 11, C.z0 + 3], [a, 9.4, C.z0 + 3], '#5f9484'); veil.quad([a + d / 2, 11, C.z1 - 3], [a + d, 9.4, C.z1 - 3], [a + d, 9.4, C.z0 + 3], [a + d / 2, 11, C.z0 + 3], '#4b7d6f'); solid.box(a - 0.08, 9.1, C.z0 + 3, a + 0.08, 9.4, C.z1 - 3, WHITE); } }
   for (let x = C.x0 + 4; x < C.x1 + 2; x += 10) for (const z of [C.z0 + 1.2, C.z1 - 1.8]) solid.box(x, -1, z, x + 0.5, 9.2, z + 0.5, WHITE);
 
+  end(); }
+
+  if (begin('agora')) {
   // agora complex
   const G = D.COMPLEX, za = G.z0 + 29, zb = G.z0 + 71, xm = G.x0 + 87;
   vol({ ...G, z1: za }, 11, WHITE); vol({ x0: G.x0, x1: xm, z0: za, z1: zb }, 13, WHITE); vol({ x0: xm, x1: G.x1, z0: za, z1: G.z1 }, 12, WHITE);
@@ -263,9 +274,15 @@ export function buildBuildings(groups, env) {
   end(); }
 
   // ---- extruded buildings -------------------------------------------------------
-  for (const div of ['residences', 'edges']) if (begin(div)) {
+  for (const [div, part] of [['residences', 'residences'], ['edges', 'edges'], ['edges', 'west']]) if (begin(div, part)) {
   for (const e of D.EXTRUDED) {
-    if ((e.kind === 'res') !== (div === 'residences')) continue;
+    if ((e.kind === 'res' ? 'residences' : e.id === 'west' ? 'west' : 'edges') !== part) continue;
+    if (e.id?.startsWith('gate')) { // canopy on posts: people and cars pass under
+      const y = Math.min(...e.poly.map((p) => D.terrain(p[1]))), t = y + e.h, ed = edgesOf(e.poly);
+      solid.flat(e.poly, t, GREY); solid.flat(e.poly, t - 1.6, '#dcd8cf');
+      for (const k of ed) { solid.wall(k, t - 1.6, t, WHITE); mouch.slab(k, 0.5, k.len - 0.5, t - 1.4, t - 0.2, 0, 0.08, '#ffffff'); for (let q = 0.6; q < k.len; q += k.len - 1.4) solid.slab(k, q, q + 0.45, y - 1, t - 1.6, -0.6, -0.15, SLATE); }
+      continue;
+    }
     const y0 = Math.min(...e.poly.map((p) => D.terrain(p[1]))), y1 = y0 + e.h, ed = edgesOf(e.poly);
     solid.flat(e.poly, y1, e.kind === 'res' ? (e.white ? '#e6d9c6' : '#8f8d85') : e.kind === 'office' ? '#d9a48d' : '#b9b2a6');
     parapet(ed, y1, 0.8, WHITE);

@@ -73,6 +73,12 @@ export const TOWER = (() => {
 export const CLUB = roofRect([[1800, 837], [1862, 820], [1876, 877], [1817, 900]], 8);
 export const INCUB = roofRect([[1644, 595], [1727, 577], [1740, 630], [1660, 650]], 5);
 
+// Stands: a flat white back strip, then rows stepping down to the pitch; the middle bay is open.
+export const STANDS = [[HALL.x1, PITCH.x0, 10.5], [EASTWING.x0, PITCH.x1, 9]].map(([back, front, top]) => {
+  const s = Math.sign(front - back), rows = 14, lip = back + s * 8, end = front - s * 2.5, zm = (HALL.z0 + HALL.z1) / 2, hs = (top - 1.4) / rows;
+  return { back, front, top, s, rows, lip, end, step: (end - lip) / rows, rowTop: (i) => top - 0.6 - hs * i, bays: [[PITCH.z0 + 1, zm - 10], [zm + 10, PITCH.z1 + 8]] };
+});
+
 // ---- generic extruded buildings -------------------------------------------
 const res = (pts, H) => roofPoly(pts.map(([x, y]) => [250 + x / 2.5, 560 + y / 2.5]), H);
 export const EXTRUDED = [

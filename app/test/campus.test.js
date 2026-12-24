@@ -6,7 +6,7 @@ import { ll2m, m2ll, px2m, m2px, bearing, inPoly } from '../src/geo.js';
 import { Nav } from '../src/nav.js';
 import { solids as solidsOf, onFoot } from '../src/solids.js';
 import { Player, SPEED, GRAVITY } from '../src/player.js';
-import { DIVISIONS, divisionOf } from '../src/divisions.js';
+import { DIVISIONS, DETAIL, detailed, divisionOf } from '../src/divisions.js';
 import { search } from '../src/search.js';
 
 const near = (a, b, tol, m) => assert.ok(Math.abs(a - b) <= tol, `${m}: ${a} vs ${b} (±${tol})`);
@@ -72,7 +72,7 @@ test('library sits in the north bar, opposite B2, left of the shops', () => {
 });
 test('every volume and place belongs to a known division', () => {
   const ids = new Set(DIVISIONS.map((d) => d.id));
-  for (const s of all) assert.ok(ids.has(s.div)); for (const p of D.PLACES) assert.ok(ids.has(divisionOf(p)));
+  for (const s of all) { assert.ok(ids.has(s.div)); assert.ok(s.part in DETAIL, s.part); } for (const p of D.PLACES) assert.ok(ids.has(divisionOf(p)));
 });
 const player = (x, z) => { const p = new Player(all, D.groundAt); p.place(x, z); return p; };
 const run = (p, secs, input, dt = 1 / 60) => { let top = p.y; for (let t = 0; t < secs - 1e-9; t += dt) { p.step(dt, input); top = Math.max(top, p.y); } return top; };
@@ -92,13 +92,22 @@ test('walls stop the player even sprinting at full speed on a slow phone', () =>
   const p = player(B.b1.x0 + 40, B.b1.z1 + 6); p.speed = SPEED.max; run(p, 3, { f: 1, run: true }, 0.1);
   assert.ok(p.z > B.b1.z1, `went through: ${p.z}`);
 });
-test('theatre steps need a jump, and one can hop off again', () => {
-  const t = D.THEATRE, p = player(...t.c), a = (t.a0 + t.a1) / 2; p.yaw = Math.atan2(-Math.cos(a), -Math.sin(a));
-  run(p, 5, { f: 1 }); assert.ok(Math.hypot(p.x - t.c[0], p.z - t.c[1]) < t.r0, 'walking alone must stop at the first step');
-  run(p, 9, { f: 1, jump: true }); const far = Math.hypot(p.x - t.c[0], p.z - t.c[1]); assert.ok(far > t.r1 + 2, `stopped at ${far}`);
-  run(p, 2, {}); near(p.y, D.groundAt(p.x, p.z), 0.01, 'back on the ground');
+test('theatre rows can be walked up, and left from the top', () => {
+  const t = D.THEATRE, p = player(...t.c), a = (t.a0 + t.a1) / 2, r = () => Math.hypot(p.x - t.c[0], p.z - t.c[1]); p.yaw = Math.atan2(-Math.cos(a), -Math.sin(a));
+  while (r() < t.r1 - 1) { const q = r(); run(p, 0.5, { f: 1 }); assert.ok(r() > q + 0.5, `stuck at ${q}`); }
+  near(p.y, 4.2, 0.01, 'top row'); run(p, 3, { f: 1 }); assert.ok(r() > t.r1 + 2); near(p.y, D.groundAt(p.x, p.z), 0.01, 'back on the ground');
 });
 test('grand stairs are walkable and the canopy can be walked under', () => {
   const p = player(D.CARDO.x0 + 3, D.STAIR.z1 + 4); run(p, 7, { f: 1 }); near(p.y, 5.25, 0.01, 'top of stairs');
   const q = player((D.PREAU.x0 + D.PREAU.x1) / 2, D.PREAU.z1 + 6); run(q, 14, { f: 1 }); assert.ok(q.z < D.PREAU.z0, 'blocked under canopy');
+});
+
+test('big buildings stay plain, everything around them is detailed', () => {
+  for (const id of ['b1', 'b2', 'b3', 'b4', 'library', 'services', 'agora', 'tower', 'sport', 'r1', 'r7', 'west']) for (const s of all.filter((q) => q.id === id)) assert.equal(detailed(s.part), false, id);
+  for (const id of ['stadium', 'theatre', 'stairs', 'preau', 'gate_s', 'club']) assert.ok(all.filter((q) => q.id === id).every((s) => detailed(s.part)), id);
+  assert.ok(detailed('ground') && detailed('landscape') && detailed('edges'));
+});
+test('stand rows can be climbed by jumping', () => {
+  const k = D.STANDS[0], p = player(k.end + k.s * 1.2, k.bays[0][0] + 20); p.yaw = (k.s * Math.PI) / 2;
+  run(p, 12, { f: 1, jump: true }); assert.ok(p.y > k.top - 1.2, `only reached ${p.y}`);
 });

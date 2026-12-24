@@ -67,17 +67,17 @@ export function buildGround(scene, group) {
     const mesh = new THREE.Mesh(b.geometry(), m);
     mesh.renderOrder = k; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; (base ? scene : group).add(mesh);
   };
-  const grass = det ? T.grassTex() : null, concrete = det ? T.concreteTex() : null, lattice = det ? T.latticeTex() : null, stone = det ? '#ffffff' : '#c2c4c6';
+  const grass = det ? T.grassTex() : null, concrete = det ? T.concreteTex() : null, soil = det ? T.soilTex() : null, asphalt = det ? T.asphaltTex() : null, lattice = det ? T.latticeTex() : null, stone = det ? '#ffffff' : '#c2c4c6';
   const R = 2600;
-  layer(grass, (b) => drape(b, [[-R, -R], [R, -R], [R, R], [-R, R]], '#b3a688'), true);
-  layer(grass, (b) => { D.FIELDS.forEach((f) => drape(b, f.poly, f.c)); drape(b, D.CAMPUS, '#b9a98a'); drape(b, D.RESID, '#c2b196'); });
+  layer(soil, (b) => drape(b, [[-R, -R], [R, -R], [R, R], [-R, R]], '#b3a688'), true);
+  layer(soil, (b) => { D.FIELDS.forEach((f) => drape(b, f.poly, f.c)); drape(b, D.CAMPUS, '#b9a98a'); drape(b, D.RESID, '#c2b196'); });
   layer(grass, (b) => { D.GRASS.forEach((g, i) => drape(b, g, i === 0 ? '#7f9a5c' : '#7a9c5a')); });
   // darker planted patches seen in the park
   if (det) layer(grass, (b) => { const r = rng(9); for (let i = 0; i < 26; i++) { const c = px2m([1090 + r() * 230, 340 + r() * 480]), k = 7 + r() * 11; const d = disc(c, k, 11).map((p) => [p[0] + (r() - 0.5) * k * 0.5, p[1] + (r() - 0.5) * k * 0.5]); if (d.every((p) => inPoly(p, D.GRASS[0]))) drape(b, d, r() > 0.6 ? '#94886a' : '#6b8650'); } });
   // roads: kerb, asphalt, markings
   const roads = [...ROADS, ...OSM_ROADS.map((o) => ({ w: o.w, line: smooth(o.line), dirt: o.k === 'track', main: o.k === 'primary' }))];
   layer(concrete, (b) => { roads.filter((r) => !r.dirt).forEach((r) => ribbon(b, r.line, r.w + 2.4, '#c9c0b0')); roads.filter((r) => r.dirt).forEach((r) => ribbon(b, r.line, r.w, '#b39a74')); });
-  layer(concrete, (b) => { roads.filter((r) => !r.dirt).forEach((r) => ribbon(b, r.line, r.w, r.main ? '#4a4d52' : '#6d6e70')); D.PARKINGS.forEach((p) => drape(b, p.poly, '#5f6164')); });
+  layer(asphalt, (b) => { roads.filter((r) => !r.dirt).forEach((r) => ribbon(b, r.line, r.w, r.main ? '#4a4d52' : '#6d6e70')); D.PARKINGS.forEach((p) => drape(b, p.poly, '#5f6164')); });
   if (det) layer(null, (b) => {
     for (const r of roads) if (!r.dirt && r.w >= 8 && r.w < 16) for (let i = 1; i < r.line.length; i++) {
       const [p, q] = [r.line[i - 1], r.line[i]], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
@@ -111,7 +111,7 @@ export function buildGround(scene, group) {
       if (c.every(([x, z]) => x > G.x0 + 3 && x < G.x1 - 12 && z > G.z0 + 3 && z < G.z1 - 2)) drape(b, c, i === -3 && j === 5 ? '#2c53a8' : (i + j) % 3 ? '#7a9060' : '#8d8765');
     }
   });
-  layer(concrete, (b) => { D.PLAYGROUNDS.forEach((p) => drape(b, p, '#3f7ec4')); D.COURTS.forEach((c) => drape(b, c.poly, c.c)); const Q = D.PITCH; drape(b, rectPoly({ x0: Q.x0 - 2.5, x1: Q.x1 + 2.5, z0: Q.z0 - 2.4, z1: Q.z1 + 3.8 }), '#5b93b8'); });
+  layer(asphalt, (b) => { D.PLAYGROUNDS.forEach((p) => drape(b, p, '#3f7ec4')); D.COURTS.forEach((c) => drape(b, c.poly, c.c)); const Q = D.PITCH; drape(b, rectPoly({ x0: Q.x0 - 2.5, x1: Q.x1 + 2.5, z0: Q.z0 - 2.4, z1: Q.z1 + 3.8 }), '#5b93b8'); });
   layer(grass, (b) => { const Q = D.PITCH, n = det ? 14 : 1; for (let i = 0; i < n; i++) drape(b, rectPoly({ x0: Q.x0, x1: Q.x1, z0: Q.z0 + ((Q.z1 - Q.z0) * i) / n, z1: Q.z0 + ((Q.z1 - Q.z0) * (i + 1)) / n }), i % 2 ? '#4e7f48' : '#588c50'); });
   if (det) layer(null, (b) => {
     const Q = D.PITCH, cx = (Q.x0 + Q.x1) / 2, cz = (Q.z0 + Q.z1) / 2, W = '#f7f7f7';

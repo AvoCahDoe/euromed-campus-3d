@@ -1,6 +1,6 @@
 // First-person player physics. No three.js here, so it is tested in Node.
 import { inPoly, polyDist } from './geo.js';
-export const EYE = 1.68, RADIUS = 0.45, STEP = 0.4, GRAVITY = 12;
+export const EYE = 1.68, RADIUS = 0.45, STEP = 0.45, GRAVITY = 12;
 export const SPEED = { min: 3, max: 40, def: 12 };     // km/h
 export const JUMP = { min: 0.5, max: 6, def: 1.2 };    // metres
 export const RUN = 2;                                  // Shift multiplier

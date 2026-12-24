@@ -7,7 +7,7 @@ import { buildGround, PATHS, ROADS, OSM_ROADS } from './ground.js';
 import { buildBuildings } from './buildings.js';
 import { solids, onFoot } from './solids.js';
 import { buildBlockout } from './blockout.js';
-import { DIVISIONS, detailed, divisionOf } from './divisions.js';
+import { DIVISIONS, progress, divisionOf } from './divisions.js';
 import { Player, EYE, SPEED, JUMP } from './player.js';
 import { buildNature } from './nature.js';
 import { Nav } from './nav.js';
@@ -300,7 +300,7 @@ function togglePanel(k) { const s = $('#settings'); panel = s.hidden || panel !=
 const redrawPanel = () => (panel === 'div' ? drawDivisions() : drawSettings());
 $('#t-set').onclick = () => togglePanel('set'); $('#t-div').onclick = () => togglePanel('div');
 function drawDivisions() {
-  $('#settings').innerHTML = `<button class="x" aria-label="${t('close')}">×</button><h2>${t('div')}</h2><small>${t('divHelp')}</small><ul class="divs">${DIVISIONS.map((d) => `<li><label><input type="checkbox" data-d="${d.id}" ${groups[d.id].visible ? 'checked' : ''}><span class="sw" style="background:${d.color}"></span><span>${d[lang]}<small>${t(detailed(d.id) ? 'stDetail' : 'stPlain')}</small></span></label><button class="btn" data-only="${d.id}">${t('only')}</button></li>`).join('')}</ul><button class="btn" data-only="">${t('showAll')}</button>`;
+  $('#settings').innerHTML = `<button class="x" aria-label="${t('close')}">×</button><h2>${t('div')}</h2><small>${t('divHelp')}</small><ul class="divs">${DIVISIONS.map((d) => `<li><label><input type="checkbox" data-d="${d.id}" ${groups[d.id].visible ? 'checked' : ''}><span class="sw" style="background:${d.color}"></span><span>${d[lang]}<small>${t(`${progress(d.id)}_`)}</small></span></label><button class="btn" data-only="${d.id}">${t('only')}</button></li>`).join('')}</ul><button class="btn" data-only="">${t('showAll')}</button>`;
   $('#settings .x').onclick = () => { $('#settings').hidden = true; panel = null; };
 }
 function showDivision(id, on) { groups[id].visible = on; on ? me.hidden.delete(id) : me.hidden.add(id); shadowKey = ''; wake(); }

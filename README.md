@@ -13,7 +13,7 @@ A Three.js replica of the Université Euromed de Fès (UEMF) campus, at 1:1 scal
 
 ## Current stage
 
-The model shows **plain volumes only**. Details are switched off and will come back one division at a time: see [DIVISIONS.md](DIVISIONS.md). To preview the detailed version, add `?detail=all` to the URL.
+Big buildings are **plain volumes**; everything around them (ground, paths, garden, park, theatre, stadium, stairs, gates, parking, cars) has textures and details. Divisions are finalised one at a time: see [DIVISIONS.md](DIVISIONS.md). To preview fully detailed buildings, add `?detail=all` to the URL.
 
 ## Walk mode controls
 
