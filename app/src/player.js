@@ -8,7 +8,7 @@ export class Player {
   constructor(solids, ground) {
     this.ground = ground; this.hidden = new Set();
     this.solids = solids.map((s) => { const xs = s.poly.map((p) => p[0]), zs = s.poly.map((p) => p[1]); return { ...s, bx: [Math.min(...xs) - 1, Math.max(...xs) + 1, Math.min(...zs) - 1, Math.max(...zs) + 1] }; });
-    Object.assign(this, { x: 0, y: 0, z: 0, vy: 0, yaw: 0, pitch: 0, grounded: true, speed: SPEED.def, jump: JUMP.def });
+    Object.assign(this, { x: 0, y: 0, z: 0, vy: 0, yaw: 0, pitch: 0, grounded: true, clip: true, speed: SPEED.def, jump: JUMP.def });
   }
   near(x, z) { return this.solids.filter((s) => !this.hidden.has(s.div) && x > s.bx[0] && x < s.bx[1] && z > s.bx[2] && z < s.bx[3]); }
   inside(s, x, z) { return inPoly([x, z], s.poly) && !(s.hole && inPoly([x, z], s.hole)); }
@@ -19,10 +19,14 @@ export class Player {
     return f;
   }
   // Dropping off a ledge leaves you closer to its wall than RADIUS: let the player walk clear.
+  // With `clip` off walls do not stop you; floors, roofs and stairs still carry you.
   blocked(x, z, y) {
+    if (!this.clip) return false;
     if (this.ground(x, z) > y + 0.9) return true;
     return this.near(x, z).some((s) => s.h > y + STEP && (s.y0 === undefined || s.y0 < y + EYE + 0.15) && (this.inside(s, x, z) || polyDist([x, z], s.poly) < RADIUS || (s.hole && polyDist([x, z], s.hole) < RADIUS)));
   }
+  // Only possible after switching collision back on inside a building.
+  embedded() { return this.near(this.x, this.z).some((s) => s.y0 === undefined && s.h > this.y + STEP && this.inside(s, this.x, this.z)); }
   place(x, z) { this.x = x; this.z = z; this.vy = 0; this.y = this.ground(x, z); this.grounded = true; }
   // f/s: forward and sideways input (-1..1). Returns true if anything moved.
   step(dt, { f = 0, s = 0, run = false, jump = false } = {}) {
@@ -34,7 +38,8 @@ export class Player {
     for (let i = 0; i < n; i++) {
       const X = this.x + dx * h, Z = this.z + dz * h;
       if (v && this.blocked(this.x, this.z, this.y)) {
-        if (this.ground(X, Z) <= this.y + 0.9 && !this.near(X, Z).some((q) => q.h > this.y + STEP && q.y0 === undefined && this.inside(q, X, Z))) { this.x = X; this.z = Z; }
+        if (this.embedded()) { this.x = X; this.z = Z; } // walk out freely
+        else if (this.ground(X, Z) <= this.y + 0.9 && !this.near(X, Z).some((q) => q.h > this.y + STEP && q.y0 === undefined && this.inside(q, X, Z))) { this.x = X; this.z = Z; }
       } else if (v) {
         if (!this.blocked(X, Z, this.y)) { this.x = X; this.z = Z; }
         else if (!this.blocked(X, this.z, this.y)) this.x = X; // slide along walls
@@ -44,7 +49,7 @@ export class Player {
       if (this.grounded && this.y - g < STEP) { this.y = g; continue; } // follow slopes and steps
       this.grounded = false;
       this.y += this.vy * h - 0.5 * GRAVITY * h * h; this.vy -= GRAVITY * h;
-      const roof = this.vy > 0 && this.near(this.x, this.z).find((q) => q.y0 !== undefined && this.y + EYE + 0.15 > q.y0 && this.y < q.y0 && this.inside(q, this.x, this.z));
+      const roof = this.clip && this.vy > 0 && this.near(this.x, this.z).find((q) => q.y0 !== undefined && this.y + EYE + 0.15 > q.y0 && this.y < q.y0 && this.inside(q, this.x, this.z));
       if (roof) { this.y = roof.y0 - EYE - 0.15; this.vy = 0; }
       if (this.vy <= 0 && this.y <= g) { this.y = g; this.vy = 0; this.grounded = true; }
     }

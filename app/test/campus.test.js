@@ -125,3 +125,11 @@ test('removing an element also removes its parts, and nothing else', () => {
 test('objects in the same square metre get different ids', () => {
   assert.deepEqual(nameAll('olive', [{ x: 1.1, z: -0.2 }, { x: 0.9, z: 0.1 }, { x: -5, z: 3 }]).map((o) => o.id), ['olive_1_0', 'olive_1_0b', 'olive_-5_3']);
 });
+test('collision off walks through a building; back on inside it, you can still walk out', () => {
+  const x = B.b1.x1 - 5, z = B.b1.z1 + 6, p = player(x, z);
+  const within = () => solids.some((s) => s.h > p.y + 1 && inPoly([p.x, p.z], s.poly) && !(s.hole && inPoly([p.x, p.z], s.hole)));
+  run(p, 3, { f: 1 }); assert.ok(p.z > B.b1.z1, 'stopped by the wall');
+  p.clip = false; run(p, 3, { f: 1 }); assert.ok(p.z < B.b1.z1 - 3 && within(), 'went inside'); near(p.y, D.groundAt(p.x, p.z), 0.01, 'stays on the ground');
+  p.clip = true; p.yaw = Math.PI; run(p, 6, { f: 1 }); assert.ok(p.z > B.b1.z1, 'walked out');
+  p.yaw = 0; run(p, 6, { f: 1 }); assert.ok(p.z > B.b1.z1, 'solid again');
+});

@@ -84,6 +84,18 @@ function flyPlace(p) {
 const me = new Player(SOLIDS, D.groundAt), keys = new Set(), joy = { x: 0, y: 0, jump: false };
 const num = (k, r) => { const v = parseFloat(store.get(k)); return v >= r.min && v <= r.max ? v : r.def; };
 me.speed = num('speed', SPEED); me.jump = num('jump', JUMP);
+// Mouse look like in a game: the browser hides the cursor until Esc.
+const cvs = renderer.domElement, locked = () => document.pointerLockElement === cvs; let freed = 0;
+function lock() { if (coarse || locked() || !cvs.requestPointerLock) return; try { cvs.requestPointerLock()?.catch?.(() => hint(t('walkFree'), 6000)); } catch { /* unsupported: drag still looks around */ } }
+document.addEventListener('pointerlockchange', () => {
+  const on = locked(); $('#aim').hidden = !on; down = null; if (on && mode !== 'walk') { document.exitPointerLock(); return; }
+  if (!on) { freed = performance.now(); keys.clear(); if (mode === 'walk') hint(t('walkFree'), 6000); } else hint(t('walkD'), 6000);
+});
+document.addEventListener('mousemove', (e) => {
+  if (!locked() || mode !== 'walk' || Math.abs(e.movementX) > 500 || Math.abs(e.movementY) > 500) return; // some browsers report rare jumps
+  me.yaw -= e.movementX * 0.0022; me.pitch = THREE.MathUtils.clamp(me.pitch - e.movementY * 0.0022, -1.45, 1.45); wake();
+});
+function setClip(on, say) { me.clip = on; store.set('collision', on ? '1' : '0'); $('#col').checked = on; if (say) hint(t(on ? 'colOn' : 'colOff'), 2500); wake(); }
 function setSpeed(v) { me.speed = THREE.MathUtils.clamp(Math.round(v), SPEED.min, SPEED.max); store.set('speed', me.speed); $('#spd').value = me.speed; $('#spv').textContent = `${me.speed} km/h`; }
 function enterWalk(at) {
   const n = getNav(), k = n.snap(at ?? [controls.target.x, controls.target.z]), p = k < 0 ? byId.gate_s.door : n.pos(k);
@@ -92,11 +104,11 @@ function enterWalk(at) {
   me.pitch = 0.05; mode = 'walk'; tween = null; controls.enabled = false;
   camera.near = 0.15; camera.fov = innerWidth < innerHeight ? 72 : 62; camera.updateProjectionMatrix();
   document.body.classList.add('walk'); $('#exit').hidden = false; $('#stick').hidden = $('#jump').hidden = !coarse; $('#hud').hidden = false; $('#t-walk').ariaPressed = 'true';
-  closeCard(); hint(coarse ? t('walkM') : t('walkD'), 6000); $('#c').focus(); wake();
+  closeCard(); hint(coarse ? t('walkM') : t('walkD'), 6000); $('#c').focus(); lock(); wake();
 }
 function leaveWalk() {
   if (mode !== 'walk') return;
-  mode = 'map'; $('#hint').hidden = true; keys.clear(); joy.x = joy.y = 0; controls.enabled = true; camera.near = 1; camera.fov = 45; camera.updateProjectionMatrix();
+  mode = 'map'; if (locked()) document.exitPointerLock(); $('#hint').hidden = true; keys.clear(); joy.x = joy.y = 0; controls.enabled = true; camera.near = 1; camera.fov = 45; camera.updateProjectionMatrix();
   document.body.classList.remove('walk'); $('#exit').hidden = true; $('#stick').hidden = $('#jump').hidden = $('#hud').hidden = true; joy.jump = false; $('#t-walk').ariaPressed = 'false';
   controls.target.set(me.x, D.groundAt(me.x, me.z), me.z);
   camera.position.set(me.x + Math.sin(me.yaw) * 110, controls.target.y + 90, me.z + Math.cos(me.yaw) * 110); controls.update(); wake();
@@ -112,24 +124,27 @@ function stepWalk(dt) {
   camera.rotation.set(me.pitch, me.yaw, 0, 'YXZ');
 }
 addEventListener('keydown', (e) => {
-  if (mode === 'walk' && !/INPUT|SELECT/.test(e.target.tagName)) { if (e.key === '+' || e.key === '=') setSpeed(me.speed + 2); if (e.key === '-') setSpeed(me.speed - 2); if (e.code === 'Space') { e.preventDefault(); joy.tap = true; } }
-  if (e.code === 'Escape') { if (!$('#drop').hidden) closeDrop(); else if (mode === 'walk') leaveWalk(); else if (inspecting) setInspect(false); else closeCard(); } if (mode === 'walk' && !/INPUT|SELECT/.test(e.target.tagName)) { keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); } });
+  if (mode === 'walk' && !/INPUT|SELECT/.test(e.target.tagName)) { if (e.key === '+' || e.key === '=') setSpeed(me.speed + 2); if (e.key === '-') setSpeed(me.speed - 2); if (e.code === 'KeyC' && !e.repeat && !e.ctrlKey && !e.metaKey) setClip(!me.clip, true); if (e.code === 'Space') { e.preventDefault(); joy.tap = true; } }
+  if (e.code === 'Escape' && !locked() && performance.now() - freed > 300) { if (!$('#drop').hidden) closeDrop(); else if (mode === 'walk') leaveWalk(); else if (inspecting) setInspect(false); else closeCard(); } if (mode === 'walk' && !/INPUT|SELECT/.test(e.target.tagName)) { keys.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); } });
 addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 
 addEventListener('wheel', (e) => { if (mode === 'walk' && e.target === renderer.domElement) setSpeed(me.speed - Math.sign(e.deltaY) * 2); }, { passive: true });
 $('#spd').min = SPEED.min; $('#spd').max = SPEED.max; setSpeed(me.speed);
 $('#spd').oninput = (e) => setSpeed(+e.target.value); $('#spd').onchange = () => $('#c').focus();
+setClip(store.get('collision') !== '0'); $('#col').onchange = (e) => { setClip(e.target.checked, true); $('#c').focus(); };
 { const j = $('#jump'), off = () => { joy.jump = false; }; j.addEventListener('pointerdown', (e) => { e.preventDefault(); j.setPointerCapture(e.pointerId); joy.jump = joy.tap = true; }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) j.addEventListener(n, off); j.oncontextmenu = (e) => e.preventDefault(); }
 
 // pointer: look around in walk mode, tap to pick in map mode
 let down = null; const cv = renderer.domElement;
-cv.addEventListener('pointerdown', (e) => { closeDrop(); tween = null; down = down ? { multi: true } : { id: e.pointerId, x: e.clientX, y: e.clientY, X: e.clientX, Y: e.clientY }; if (mode === 'walk') cv.setPointerCapture(e.pointerId); });
-cv.addEventListener('pointermove', (e) => { if (mode !== 'walk' || !down || down.id !== e.pointerId) return; const k = coarse ? 0.0052 : 0.0036; me.yaw += (e.clientX - down.x) * k; me.pitch = THREE.MathUtils.clamp(me.pitch + (e.clientY - down.y) * k, -1.2, 1.3); down.x = e.clientX; down.y = e.clientY; wake(); });
+cv.addEventListener('pointerdown', (e) => { closeDrop(); tween = null; down = down ? { multi: true } : { id: e.pointerId, x: e.clientX, y: e.clientY, X: e.clientX, Y: e.clientY }; if (mode === 'walk' && !locked()) cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', (e) => { if (mode !== 'walk' || locked() || !down || down.id !== e.pointerId) return; const k = coarse ? 0.0052 : 0.0036; me.yaw += (e.clientX - down.x) * k; me.pitch = THREE.MathUtils.clamp(me.pitch + (e.clientY - down.y) * k, -1.2, 1.3); down.x = e.clientX; down.y = e.clientY; wake(); });
 const ray = new THREE.Raycaster();
 cv.addEventListener('pointerup', (e) => {
-  if ((mode === 'map' || inspecting) && down && !down.multi && Math.hypot(e.clientX - down.X, e.clientY - down.Y) < 6) {
-    const at = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+  if ((mode === 'map' || inspecting || e.pointerType === 'mouse') && down && !down.multi && Math.hypot(e.clientX - down.X, e.clientY - down.Y) < 6) {
+    if (mode === 'walk' && !coarse && !locked() && e.pointerType === 'mouse' && cvs.requestPointerLock) { down = null; lock(); return; }
+    const at = locked() ? new THREE.Vector2() : new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
     if (inspecting) { down = null; pickId(at); return; }
+    if (mode === 'walk') { down = null; return; }
     ray.setFromCamera(at, camera);
     const hit = ray.intersectObjects(picks.children.filter((o) => groups[o.userData.div].visible))[0]; hit && byId[hit.object.userData.id] ? select(byId[hit.object.userData.id], false) : closeCard();
   }
@@ -342,7 +357,7 @@ function focusDivision(id) {
 }
 function setLang(l) {
   lang = l; store.set('lang', l); document.documentElement.lang = l; $('#lang').textContent = l === 'fr' ? 'EN' : 'FR'; $('#lang').ariaLabel = l === 'fr' ? 'English' : 'Français';
-  q.placeholder = t('ph'); q.ariaLabel = t('ph'); $('#exit').textContent = t('exit'); $('#jump').textContent = t('jump'); $('#spl').textContent = t('speed');
+  q.placeholder = t('ph'); q.ariaLabel = t('ph'); $('#exit').textContent = t('exit'); $('#jump').textContent = t('jump'); $('#spl').textContent = t('speed'); $('#cll span').textContent = t('col');
   for (const [id, k] of [['compass', 'north'], ['in', 'zin'], ['out', 'zout'], ['gps', 'gps'], ['walk', 'walk'], ['set', 'set'], ['div', 'div'], ['ids', 'ids']]) { const b = $(`#t-${id}`); b.title = t(k); b.ariaLabel = t(k); }
   $('#credit').innerHTML = `${t('data')} · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>`;
   labels.forEach((o) => { o.el.lastElementChild.textContent = o.p[l]; o.w = 0; });

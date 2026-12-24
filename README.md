@@ -28,9 +28,10 @@ Every element has an id. Open the app with [`?dev`](https://avocahdoe.github.io/
 | Action | PC | Phone |
 |---|---|---|
 | Walk | WASD / ZQSD, or up and down arrows | Joystick |
-| Look | Drag, or left and right arrows | Drag |
+| Look | Mouse (the cursor is hidden; Esc frees it, a click resumes), or left and right arrows | Drag |
 | Jump | Space | Jump button |
 | Speed (3–40 km/h) | Slider, mouse wheel, `+` / `-` | Slider |
+| Collision on/off (walk through walls) | `C`, or the checkbox | Checkbox |
 | Run (×2) | Shift | Raise the speed |
 | Jump height (0.5–6 m) | Display settings | Display settings |
 
