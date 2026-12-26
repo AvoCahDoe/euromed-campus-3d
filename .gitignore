@@ -5,3 +5,7 @@ data/reference
 Ofiicial-UEUMF-documentation
 3D-objects
 data/osm
+
+# Blender working file (large, changes often) and its backups
+blender/*.blend*
+blender/__pycache__

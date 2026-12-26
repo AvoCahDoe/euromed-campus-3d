@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { area } from './geo.js';
-import { gone } from './edits.js';
+import { undrawn } from './edits.js';
 // Collects flat-shaded, vertex-coloured triangles into one draw call.
 const cache = new Map();
 const rgb = (c) => {
@@ -9,7 +9,7 @@ const rgb = (c) => {
 };
 // Triangles added after tag(id) belong to that element (see edits.js).
 let cur, skip = false;
-export const tag = (id) => { cur = id; skip = gone(id); };
+export const tag = (id) => { cur = id; skip = undrawn(id); };
 export class Batch {
   constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.runs = []; }
   tri(a, b, c, col, uv) {

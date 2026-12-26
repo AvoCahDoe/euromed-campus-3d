@@ -5,7 +5,7 @@ import * as D from './data.js';
 import { rectPoly } from './geo.js';
 import { blockOutline } from './solids.js';
 import { detailed } from './divisions.js';
-import { gone, num, posId } from './edits.js';
+import { undrawn, num, posId } from './edits.js';
 
 const side = (e) => (Math.abs(e.o[0]) > Math.abs(e.o[1]) ? (e.o[0] > 0 ? 'east' : 'west') : e.o[1] > 0 ? 'south' : 'north');
 
@@ -118,7 +118,7 @@ export function buildBuildings(groups, env) {
       const S = new Edge([x0, z + 2.1], [x1, z + 2.1]), N = new Edge([x1, z - 2.1], [x0, z - 2.1]);
       for (const e of [S, N]) mouch.slab(e, 0, e.len, y + 2.9, y + 4.2, -0.05, 0.05, '#ffffff');
       solid.box(x0, y + 4.1, z - 2, x1, y + 4.25, z + 2, WHITE);
-      if (z > D.STAIR.z0 - 6 && !gone(`${id}/sign`)) { // lettering seen from the street
+      if (z > D.STAIR.z0 - 6 && !undrawn(`${id}/sign`)) { // lettering seen from the street
         const m = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.25), new THREE.MeshLambertMaterial({ map: T.signTex() }));
         m.position.set(x0 + 4, y + 3.55, z + 2.2); m.userData.id = `${id}/sign`; scene.add(m);
       }
@@ -188,7 +188,7 @@ export function buildBuildings(groups, env) {
         solid.box(a, 0, z0, b, y, z1, '#c9c2b6');
         for (let z = z0 + 0.8; z < z1 - 0.6; z += 0.62) {
           if (Math.abs(z - (z0 + z1) / 2) < 0.9 || i === 9 || ns >= 6000) continue;
-          const tint = colr[r() < 0.42 ? 1 : r() < 0.6 ? 0 : 2]; if (gone(`${id}/seats`)) continue;
+          const tint = colr[r() < 0.42 ? 1 : r() < 0.6 ? 0 : 2]; if (undrawn(`${id}/seats`)) continue;
           M.setPosition((a + b) / 2, y + 0.22, z); seat.setMatrixAt(ns, M);
           seatIds.push(`${id}/seats`); seat.setColorAt(ns++, tint);
         }

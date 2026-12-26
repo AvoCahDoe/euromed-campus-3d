@@ -14,7 +14,9 @@ import { Nav } from './nav.js';
 import { search } from './search.js';
 import { STR, COLORS } from './i18n.js';
 import { Inspector } from './inspect.js';
-import { gone, rootOf } from './edits.js';
+import { gone, replaced, rootOf } from './edits.js';
+import { ADDED } from './blender/edits.js';
+import { loadBlender } from './blender.js';
 
 const $ = (s) => document.querySelector(s);
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
@@ -81,7 +83,7 @@ function flyPlace(p) {
 }
 
 // ---- walk mode ------------------------------------------------------------------------
-const me = new Player(SOLIDS, D.groundAt), keys = new Set(), joy = { x: 0, y: 0, jump: false };
+const me = new Player(SOLIDS.filter((s) => !replaced(s.eid)), D.groundAt), keys = new Set(), joy = { x: 0, y: 0, jump: false };
 const num = (k, r) => { const v = parseFloat(store.get(k)); return v >= r.min && v <= r.max ? v : r.def; };
 me.speed = num('speed', SPEED); me.jump = num('jump', JUMP);
 // Mouse look like in a game: the browser hides the cursor until Esc.
@@ -382,9 +384,12 @@ function frame(now) {
   camera.getWorldDirection(dir); $('#needle').style.transform = `rotate(${-bearing(dir.x, dir.z)}deg)`;
   if (stats && $('#sv')) $('#sv').textContent = `${Math.round(fps)} fps · ${renderer.info.render.calls} draw calls · ${(renderer.info.render.triangles / 1000).toFixed(0)}k tris · ${eff} · ×${dpr.toFixed(2)}`;
 }
+// elements edited in Blender: solid if the original was, or if it is new
+const wasSolid = new Set(SOLIDS.map((s) => rootOf(s.eid))), loose = /^(lamp|bench|banner|palm|olive|shrub|hedge|cypress|car|goal|floodlight)_/;
+const fromBlender = loadBlender(groups, env, (id) => wasSolid.has(id) || (ADDED.includes(id) && !loose.test(id))).then((b) => { me.bodies = b; inspector = inspecting ? new Inspector(scene) : null; shadowKey = ''; wake(); }).catch((e) => { console.error(e); hint(t('noBlend'), 8000); });
 setLang(lang); applyQuality(quality === 'auto' ? guess() : quality);
 const openHash = () => { const p = byId[location.hash.slice(1)]; if (p && p !== selected) select(p); };
 addEventListener('hashchange', openHash); openHash();
 requestAnimationFrame((n) => { frame(n); const b = $('#boot'); b.style.opacity = 0; setTimeout(() => b.remove(), 450); });
 // hooks for the automated browser check
-window.__campus = { renderer, scene, camera, controls, me, info: () => ({ mode, eff, dpr, fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, gps: gps.visible && gps.position.toArray(), route: routeState?.result && { m: routeState.result.length, stairs: routeState.result.stairs }, selected: selected?.id }), view: (p, q) => { tween = null; camera.position.set(...p); controls.target.set(...q); controls.update(); wake(); }, enterWalk, ids: () => (inspector ??= new Inspector(scene)).all(), picked: () => picked.map((p) => p.id) };
+window.__campus = { ready: fromBlender, renderer, scene, camera, controls, me, info: () => ({ mode, eff, dpr, fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, gps: gps.visible && gps.position.toArray(), route: routeState?.result && { m: routeState.result.length, stairs: routeState.result.stairs }, selected: selected?.id }), view: (p, q) => { tween = null; camera.position.set(...p); controls.target.set(...q); controls.update(); wake(); }, enterWalk, ids: () => (inspector ??= new Inspector(scene)).all(), picked: () => picked.map((p) => p.id) };

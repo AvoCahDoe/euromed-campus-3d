@@ -4,7 +4,7 @@ import * as D from './data.js';
 import { PATHS, ROADS, OSM_ROADS } from './ground.js';
 import { solids } from './solids.js';
 import { detailed } from './divisions.js';
-import { gone, nameAll } from './edits.js';
+import { undrawn, nameAll } from './edits.js';
 import { px2m, inPoly, lineDist, polyDist } from './geo.js';
 
 // Merge simple parts into one vertex-coloured geometry.
@@ -91,7 +91,7 @@ export function buildNature(groups) {
     let list = nameAll(k, list_);
     // deterministic shuffle so reducing `count` thins trees evenly
     const sh = rng(5); for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(sh() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
-    list = list.filter((o) => !gone(o.id)); if (!list.length) continue;
+    list = list.filter((o) => !undrawn(o.id)); if (!list.length) continue;
     const m = new THREE.InstancedMesh(G[k], mat, list.length);
     list.forEach((o, i) => { M.compose(new THREE.Vector3(o.x, o.y, o.z), q.setFromAxisAngle(Y, o.a), new THREE.Vector3(o.s, o.s, o.s)); m.setMatrixAt(i, M); const v = 0.85 + ((i * 37) % 30) / 100; m.setColorAt(i, o.c ? col.set(o.c) : col.setRGB(v, v, v)); });
     m.castShadow = true; m.userData.full = list.length; m.userData.ids = list.map((o) => o.id); m.matrixAutoUpdate = false; m.computeBoundingSphere(); groups[div].add(m); meshes.push(m);

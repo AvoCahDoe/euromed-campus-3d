@@ -9,6 +9,7 @@ import { Player, SPEED, GRAVITY } from '../src/player.js';
 import { DIVISIONS, DETAIL, detailed, divisionOf } from '../src/divisions.js';
 import { search } from '../src/search.js';
 import { gone, nameAll } from '../src/edits.js';
+import { MeshBody } from '../src/meshbody.js';
 
 const near = (a, b, tol, m) => assert.ok(Math.abs(a - b) <= tol, `${m}: ${a} vs ${b} (±${tol})`);
 const door = (p) => p.door ?? p.at;
@@ -132,4 +133,21 @@ test('collision off walks through a building; back on inside it, you can still w
   p.clip = false; run(p, 3, { f: 1 }); assert.ok(p.z < B.b1.z1 - 3 && within(), 'went inside'); near(p.y, D.groundAt(p.x, p.z), 0.01, 'stays on the ground');
   p.clip = true; p.yaw = Math.PI; run(p, 6, { f: 1 }); assert.ok(p.z > B.b1.z1, 'walked out');
   p.yaw = 0; run(p, 6, { f: 1 }); assert.ok(p.z > B.b1.z1, 'solid again');
+});
+
+test('elements edited in Blender stop, carry and let the player through', () => {
+  // a 10 x 10 m room: walls 4 m high, flat roof, 2 m wide door on the south side, 1 m platform inside
+  const q = (a, b, c, d) => [...a, ...b, ...c, ...a, ...c, ...d], X = -60, Z = 0, t = [];
+  const wall = (x0, z0, x1, z1, y0 = 0, y1 = 4) => t.push(...q([X + x0, y0, Z + z0], [X + x1, y0, Z + z1], [X + x1, y1, Z + z1], [X + x0, y1, Z + z0]));
+  const flat = (x0, z0, x1, z1, y) => t.push(...q([X + x0, y, Z + z0], [X + x1, y, Z + z0], [X + x1, y, Z + z1], [X + x0, y, Z + z1]));
+  wall(-5, -5, 5, -5); wall(-5, -5, -5, 5); wall(5, -5, 5, 5); wall(-5, 5, -1, 5); wall(1, 5, 5, 5); wall(-1, 5, 1, 5, 2.4, 4); flat(-5, -5, 5, 5, 4); flat(-5, -5, 5, -3, 0.4);
+  const at = (x, z) => { const p = new Player([], () => 0); p.bodies = [new MeshBody('edges', t)]; p.place(X + x, Z + z); return p; };
+  for (const [fps, speed] of [[60, 12], [10, SPEED.max]]) {
+    let p = at(3, 9); p.speed = speed; run(p, 3, { f: 1, run: true }, 1 / fps); near(p.z, Z + 5.45, 0.3, 'stopped by the wall');
+    p = at(0, 9); p.speed = speed; run(p, 4, { f: 1 }, 1 / fps); assert.ok(p.z < Z - 4 && p.z > Z - 5, `through the door, stopped by the back wall: ${p.z}`); near(p.y, 0.4, 0.01, 'on the platform');
+  }
+  let p = at(3, 9); p.clip = false; run(p, 3, { f: 1 }); assert.ok(p.z < Z + 3, 'collision off');
+  p = at(0, 0); p.jump = 6; assert.ok(run(p, 1, { jump: true }) < 4 - 1.68, 'head stops at the ceiling');
+  p = at(0, 0); p.y = 6; p.grounded = false; run(p, 2, {}); near(p.y, 4, 0.01, 'lands on the roof');
+  p = at(3, 9); p.hidden.add('edges'); run(p, 3, { f: 1 }); assert.ok(p.z < Z + 3, 'hidden division');
 });

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Batch, edgesOf, tag } from './batch.js';
 import { detailed, tint } from './divisions.js';
+import { replaced } from './edits.js';
 import * as D from './data.js';
 export function buildBlockout(groups, solids) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
@@ -10,7 +11,7 @@ export function buildBlockout(groups, solids) {
     if (div === 'ground') continue;
     const b = new Batch(), lines = [];
     for (const s of solids) {
-      if (s.div !== div || detailed(s.part)) continue;
+      if (s.div !== div || detailed(s.part) || replaced(s.eid)) continue;
       tag(s.eid);
       const lo = s.y0 ?? Math.min(-1, ...s.poly.map((p) => D.terrain(p[1]) - 1)), col = s.color ?? tint(div);
       b.flat(s.poly, s.h, col, s.hole ? [s.hole] : []);

@@ -23,6 +23,10 @@ Every element has an id. Open the app with [`?dev`](https://avocahdoe.github.io/
 - `road-03/kerb`: a part of an element; `road-03` means all of it.
 - Preview a removal with `?hide=b1,path-07`. To make it permanent, add the id to `REMOVED` in `app/src/edits.js`; the other ids stay the same.
 
+## Editing in Blender
+
+`blender/campus.blend` has one object per element id. Edit it, save, then run `npm run blender:pull` in `app/` to update the site. See [blender/README.md](blender/README.md).
+
 ## Walk mode controls
 
 | Action | PC | Phone |
