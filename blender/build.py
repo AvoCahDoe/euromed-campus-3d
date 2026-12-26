@@ -1,9 +1,9 @@
 # blender -b [campus.blend] -P build.py -- data.json out.blend
 # Creates campus.blend, or refreshes it: elements you changed or deleted in
 # Blender are left alone, the others are made again from the site's code.
-import base64, json, os, sys, tempfile
+import base64, json, math, os, sys, tempfile
 import bmesh, bpy
-from mathutils import Matrix, Vector
+from mathutils import Euler, Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import Hasher, root_of, survey  # noqa: E402
@@ -62,6 +62,8 @@ def material(key, m):
     bsdf.inputs['Roughness'].default_value = m['rough']
     bsdf.inputs['Metallic'].default_value = m['metal']
     bsdf.inputs['Alpha'].default_value = m['alpha']
+    if not m['metal']:
+        bsdf.inputs['Specular IOR Level'].default_value = 0  # matt, like the site
     if m['alpha'] < 1:
         mat.surface_render_method = 'BLENDED'
     if m.get('tex'):
@@ -123,6 +125,8 @@ def make(o):
     ob = bpy.data.objects.new(o['id'], me)
     ob.location = at
     ob['eid'], ob['div'] = o['id'], o['div']
+    if o.get('outline'):  # dark edges in the viewport, as in the site; not part of the shape
+        ob.show_wire = ob.show_all_edges = True
     if 'layer' in o:
         ob['layer'], ob['lift'] = o['layer'], o['lift']
     home(root_of(o['id']), o['div']).objects.link(ob)
@@ -157,23 +161,84 @@ for ob in made.values():
     ob['eu_hash'] = hasher(ob)
 scene['eu_ids'] = json.dumps([o['id'] for o in data['objects']])
 
-# ---- view ----------------------------------------------------------------------
-if fresh:
-    scene.unit_settings.system = 'METRIC'
-    sun = bpy.data.objects.new('Sun', bpy.data.lights.new('Sun', 'SUN'))
-    sun.data.energy, sun.rotation_euler = 3, (0.67, 0.0, -0.8)
-    scene.collection.objects.link(sun)
+# ---- same look as the site (values from app/src/main.js) -----------------------
+def lin(h):
+    v = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    return [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in v]
+
+
+def look():
+    scene.render.engine = 'BLENDER_EEVEE'
+    scene.view_settings.view_transform = 'Khronos PBR Neutral'  # = THREE.NeutralToneMapping
+    scene.view_settings.look = 'None'
+    scene.view_settings.exposure = math.log2(1.08)
+    scene.view_settings.gamma = 1
+    sun = bpy.data.objects.get('Sun')
+    if not sun:
+        sun = bpy.data.objects.new('Sun', bpy.data.lights.new('Sun', 'SUN'))
+        scene.collection.objects.link(sun)
+    sun.data.energy, sun.data.color, sun.data.angle = 3.1, lin('#fff1dc'), 0.005
+    sun.rotation_euler = Vector((-0.5, -0.5, 0.78)).to_track_quat('Z', 'Y').to_euler()
+    # world: light from above and below as in the site; the camera sees the blue sky
+    w = scene.world or bpy.data.worlds.new('World')
+    scene.world = w
+    if not w.node_tree:
+        w.use_nodes = True
+    w.sun_threshold = 0
+    nt = w.node_tree
+    nt.nodes.clear()
+    new, link = nt.nodes.new, nt.links.new
+    geo, sep = new('ShaderNodeTexCoord'), new('ShaderNodeSeparateXYZ')
+    link(geo.outputs['Generated'], sep.inputs[0])
+
+    def ramp(stops, mode='LINEAR'):
+        r = new('ShaderNodeValToRGB')
+        r.color_ramp.interpolation = mode
+        while len(r.color_ramp.elements) < len(stops):
+            r.color_ramp.elements.new(0.5)
+        for e, (at, col) in zip(r.color_ramp.elements, stops):
+            e.position, e.color = at, (*col, 1)
+        link(sep.outputs['Z'], r.inputs[0])
+        return r
+
+    half = new('ShaderNodeMath')  # is this direction above the horizon?
+    half.operation, half.inputs[1].default_value = 'GREATER_THAN', 0
+    link(sep.outputs['Z'], half.inputs[0])
+    light = new('ShaderNodeMix')
+    light.data_type = 'RGBA'
+    link(half.outputs[0], light.inputs['Factor'])
+    lo, hi = [s for s in light.inputs if s.type == 'RGBA'][:2]
+    lo.default_value, hi.default_value = (*lin('#b3aa94'), 1), (*lin('#dcebf7'), 1)
+    low, high = (0.60, 0.73, 0.82), (0.13, 0.33, 0.66)
+    sky = ramp([(t, [a + (b - a) * t ** 0.55 for a, b in zip(low, high)]) for t in (0, 0.02, 0.06, 0.15, 0.3, 0.5, 0.75, 1)])
+    b1, b2, path, mix, out_ = new('ShaderNodeBackground'), new('ShaderNodeBackground'), new('ShaderNodeLightPath'), new('ShaderNodeMixShader'), new('ShaderNodeOutputWorld')
+    b1.inputs['Strength'].default_value, b2.inputs['Strength'].default_value = 2.3 / math.pi, 1 / 1.08
+    link([s for s in light.outputs if s.type == 'RGBA'][0], b1.inputs['Color'])
+    link(sky.outputs[0], b2.inputs['Color'])
+    see = new('ShaderNodeMath')  # glass reflects the visible sky
+    see.operation = 'MAXIMUM'
+    link(path.outputs['Is Camera Ray'], see.inputs[0])
+    link(path.outputs['Is Glossy Ray'], see.inputs[1])
+    link(see.outputs[0], mix.inputs[0])
+    link(b1.outputs[0], mix.inputs[1])
+    link(b2.outputs[0], mix.inputs[2])
+    link(mix.outputs[0], out_.inputs[0])
     for screen in bpy.data.screens:
         for area in screen.areas:
             if area.type == 'VIEW_3D':
                 s = area.spaces.active
                 s.clip_start, s.clip_end = 1, 8000
-                s.shading.type, s.shading.color_type = 'SOLID', 'MATERIAL'
+                s.shading.type, s.shading.color_type = 'RENDERED', 'MATERIAL'
+                s.shading.use_scene_lights_render = s.shading.use_scene_world_render = True
                 s.overlay.show_relationship_lines = False
-                r = s.region_3d
-                r.view_location, r.view_distance = (20, 0, 0), 520
-                r.view_perspective = 'PERSP'
-    bpy.context.preferences.filepaths.use_relative_paths = True
+                if fresh:
+                    r = s.region_3d
+                    r.view_perspective, r.view_location, r.view_distance = 'PERSP', (20, 0, 0), 420
+                    r.view_rotation = Euler((0.95, 0, -0.5)).to_quaternion()
+
+
+scene.unit_settings.system = 'METRIC'
+look()
 bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(out), compress=True)
 print('BUILT', len(made), 'objects,', sum(len(o.data.polygons) for o in made.values()), 'faces,', len(bpy.data.materials), 'materials')
 if warn:

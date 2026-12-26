@@ -11,6 +11,12 @@ Outliner to find it. Objects are sorted into one collection per division.
 
 Set the `BLENDER` environment variable if Blender is not at `D:/Blender/blender.exe`.
 
+## Same look as the site
+
+The file opens in **Rendered** view (last round button at the top right of the
+3D view) with the site's textures, sun, sky and colours. Solid view is lighter
+but shows flat colours only. Thin edges on plain buildings are display only.
+
 ## Rules
 
 - Edit, move, recolour or delete any object. Save (Ctrl+S), then pull.

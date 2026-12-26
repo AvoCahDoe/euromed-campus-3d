@@ -5,6 +5,13 @@ import { gone, replaced, rootOf } from './edits.js';
 import { MeshBody } from './meshbody.js';
 const url = Object.values(import.meta.glob('./blender/edits.glb', { query: '?url', import: 'default', eager: true }))[0];
 
+// same shading as the elements made by the code, unless the material is shiny or special
+const seen = new Map(), matt = (m) => {
+  if (seen.has(m)) return seen.get(m);
+  const plain = m.roughness >= 0.85 && !m.metalness && !m.normalMap && !m.roughnessMap && !m.emissiveMap && m.emissive.getHex() === 0;
+  const r = plain ? new THREE.MeshLambertMaterial({ name: m.name, color: m.color, map: m.map, side: m.side, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest, vertexColors: m.vertexColors }) : m;
+  seen.set(m, r); return r;
+};
 // `solid(root)`: does this element stop the player? Returns the collision bodies.
 export async function loadBlender(groups, env, solid) {
   if (!url || !EDITED.some(replaced)) return [];
@@ -17,7 +24,7 @@ export async function loadBlender(groups, env, solid) {
     if (n && !gone(n.userData.eid)) found.push([o, n.userData]);
   });
   for (const [o, { eid, div, layer, lift = 0 }] of found) {
-    const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld), m = o.material, flat = layer !== undefined;
+    const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld), flat = layer !== undefined, m = flat ? matt(o.material).clone() : matt(o.material);
     if (o.matrixWorld.determinant() < 0) m.side = THREE.DoubleSide;
     if (m.map) m.map.anisotropy = 8;
     if (m.roughness < 0.4) { m.envMap = env; m.envMapIntensity = 0.9; }

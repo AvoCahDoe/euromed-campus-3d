@@ -19,8 +19,12 @@ export function campusData(scene) {
     if (!runs && !ids && !one) return;
     const g = mesh.geometry, P = g.attributes.position, C = g.attributes.color, U = g.attributes.uv, ix = g.index, map = mesh.material.map;
     const total = (ix ? ix.count : P.count) / 3, div = mesh.parent.name || 'ground', layer = div === 'ground' ? mesh.renderOrder : undefined;
+    // pieces of one layer that cover each other (a stage on a path): later ones go slightly higher
+    const step = new Map(); let n = 0;
+    if (layer !== undefined && runs) { let was; for (const [a, id] of runs) { const k = [0, 1, 2].map((i) => C.array[a * 9 + i].toFixed(3)).join(); if (was !== undefined && k !== was && !step.has(id)) n++; was = k; if (!step.has(id)) step.set(id, n); } if (n > 6) step.clear(); }
+    const outline = mesh.material.polygonOffsetFactor === 1; // plain volumes have dark edges in the site
     const put = (id, from, to, matrix, tint) => {
-      const o = object(id, div, layer), lift = layer === undefined ? 0 : (layer + 40) * LIFT; o.lift = lift;
+      const o = object(id, div, layer), lift = layer === undefined ? 0 : (layer + 40 + (step.get(id) ?? 0) / (n + 1)) * LIFT; o.lift = lift; if (outline) o.outline = true;
       for (let f = from; f < to; f++) {
         for (let k = 0; k < 3; k++) {
           const i = ix ? ix.getX(f * 3 + k) : f * 3 + k;
