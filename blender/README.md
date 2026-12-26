@@ -23,7 +23,7 @@ Set the `BLENDER` environment variable if Blender is not at `D:/Blender/blender.
   Make it single-user first (the number next to its name) to change one element.
 - Collision in walk mode follows the edited shape. Search, labels and walking
   routes still use the footprint in `app/src/data.js`: update it if a building moves.
-- Ground layers are raised by 1.2 cm steps in Blender only, to display properly.
+- Ground layers are raised by 2.5 cm steps in Blender only, to display properly.
 - Phones: keep a building under 60 000 triangles; the pull warns above that.
 - `campus.blend` is not in git: back it up. Undo a pull by reverting `app/src/blender/`.
 - `?source` in the site's address shows the original version without Blender edits.

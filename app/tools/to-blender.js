@@ -1,7 +1,7 @@
 // Runs in the page (dev server, ?source): turns the scene into plain data,
 // one object per element id, for blender/build.py.
 import * as THREE from 'three';
-const LIFT = 0.012; // ground layers share the same height: spread them so Blender shows them properly
+const LIFT = 0.025; // ground layers share the same height: spread them so Blender shows them properly
 
 export function campusData(scene) {
   const textures = {}, materials = {}, objects = new Map(), M = new THREE.Matrix4(), v = new THREE.Vector3(), c = new THREE.Color();

@@ -167,7 +167,7 @@ if fresh:
         for area in screen.areas:
             if area.type == 'VIEW_3D':
                 s = area.spaces.active
-                s.clip_start, s.clip_end = 0.1, 8000
+                s.clip_start, s.clip_end = 1, 8000
                 s.shading.type, s.shading.color_type = 'SOLID', 'MATERIAL'
                 s.overlay.show_relationship_lines = False
                 r = s.region_3d
